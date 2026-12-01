@@ -9,6 +9,7 @@ import com.webui.backend.repository.BillApprovalRepository;
 import com.webui.backend.repository.ClientRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +40,9 @@ public class WhatsAppAutomationService {
     @Autowired(required = false)
     private AuditEventRepository auditEventRepository;
 
+    @Value("${app.portal.base-url:http://localhost:3000}")
+    private String portalBaseUrl;
+
     // Trigger 1 — New Bill Notification
     public void sendNewBillAlert(ClientEntity client, String vendorName, BigDecimal amount, String billPhotoUrl) {
         String senderNumber = "+91 9876543210";
@@ -61,6 +65,127 @@ public class WhatsAppAutomationService {
     @Transactional
     public void checkPendingBillsAndSendReminders() {
         runThreeDayPendingBillReminders(false);
+    }
+
+    /**
+     * Read-only preview of clients with unpaid vendor bills that have reached the
+     * configured 3-day (or N-day) reminder threshold, used for the Admin Portal pop-up.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> getDueThreeDayRemindersPreview() {
+        AutomationSettingsEntity settings = automationSettingsRepository != null
+                ? automationSettingsRepository.findFirstByOrderByIdAsc().orElse(null)
+                : null;
+        int reminderIntervalDays = (settings != null && settings.getWhatsappReminderDays() != null && settings.getWhatsappReminderDays() > 0)
+                ? settings.getWhatsappReminderDays()
+                : 3;
+
+        LocalDateTime now = LocalDateTime.now();
+        Map<String, List<BillApprovalEntity>> dueBillsByClient = collectDueBillsByClient(now, reminderIntervalDays, false);
+        List<Map<String, Object>> dispatches = new ArrayList<>();
+        int dueBillCount = 0;
+
+        for (Map.Entry<String, List<BillApprovalEntity>> entry : dueBillsByClient.entrySet()) {
+            List<BillApprovalEntity> clientBills = entry.getValue();
+            dueBillCount += clientBills.size();
+            long maxDaysOverdue = 0;
+            for (BillApprovalEntity b : clientBills) {
+                LocalDateTime refTime = b.getLastReminderSentAt() != null ? b.getLastReminderSentAt() : b.getCreatedAt();
+                if (refTime != null) {
+                    maxDaysOverdue = Math.max(maxDaysOverdue, ChronoUnit.DAYS.between(refTime, now));
+                }
+            }
+            Map<String, Object> item = buildClientReminderPayload(entry.getKey(), clientBills, reminderIntervalDays, "DUE_FOR_REMINDER");
+            item.put("daysPending", maxDaysOverdue);
+            dispatches.add(item);
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("reminderIntervalDays", reminderIntervalDays);
+        result.put("dueBillCount", dueBillCount);
+        result.put("dueClientCount", dispatches.size());
+        result.put("dispatches", dispatches);
+        return result;
+    }
+
+    private Map<String, List<BillApprovalEntity>> collectDueBillsByClient(
+            LocalDateTime now,
+            int reminderIntervalDays,
+            boolean forceAllPending) {
+        Set<String> settledOrCancelled = Set.of("PAID", "PAID_CASH", "PAID_ONLINE", "REJECTED", "CANCELLED");
+        List<BillApprovalEntity> allBills = billRepository.findAll();
+
+        Map<String, List<BillApprovalEntity>> dueBillsByClient = new LinkedHashMap<>();
+        for (BillApprovalEntity bill : allBills) {
+            if (bill.isDisputed()) continue;
+            String st = bill.getStatus() != null ? bill.getStatus().toUpperCase() : "PENDING";
+            if (settledOrCancelled.contains(st)) continue;
+
+            BigDecimal paid = bill.getPaidAmount() != null ? bill.getPaidAmount() : BigDecimal.ZERO;
+            BigDecimal amount = bill.getAmount() != null ? bill.getAmount() : BigDecimal.ZERO;
+            if (amount.subtract(paid).compareTo(BigDecimal.ZERO) <= 0) continue;
+
+            LocalDateTime referenceTime = bill.getLastReminderSentAt() != null
+                    ? bill.getLastReminderSentAt()
+                    : bill.getCreatedAt();
+
+            boolean isDue = forceAllPending
+                    || (referenceTime != null && ChronoUnit.DAYS.between(referenceTime, now) >= reminderIntervalDays);
+            if (!isDue) continue;
+
+            String clientKey = bill.getClientId() != null && !bill.getClientId().isBlank()
+                    ? bill.getClientId()
+                    : "UNASSIGNED";
+            dueBillsByClient.computeIfAbsent(clientKey, k -> new ArrayList<>()).add(bill);
+        }
+        return dueBillsByClient;
+    }
+
+    private Map<String, Object> buildClientReminderPayload(
+            String clientKey,
+            List<BillApprovalEntity> clientBills,
+            int reminderIntervalDays,
+            String status) {
+        ClientEntity client = resolveClient(clientKey);
+        String clientName = client != null ? client.getFullName() : "Client";
+        String rawPhone = client != null && client.getPhone() != null ? client.getPhone() : "+919876543210";
+        String phone = rawPhone.replaceAll("[^0-9+]", "");
+        if (!phone.startsWith("+") && phone.length() == 10) {
+            phone = "+91" + phone;
+        }
+
+        BigDecimal totalOutstanding = BigDecimal.ZERO;
+        List<String> billRefs = new ArrayList<>();
+        for (BillApprovalEntity bill : clientBills) {
+            BigDecimal paid = bill.getPaidAmount() != null ? bill.getPaidAmount() : BigDecimal.ZERO;
+            BigDecimal bal = bill.getAmount().subtract(paid);
+            totalOutstanding = totalOutstanding.add(bal);
+            String ref = bill.getInvoiceNumber() != null ? bill.getInvoiceNumber() : bill.getBillId();
+            billRefs.add(ref + " (₹" + bal.toPlainString() + ")");
+        }
+
+        String cleanBaseUrl = portalBaseUrl != null ? portalBaseUrl.replaceAll("/+$", "") : "http://localhost:3000";
+        String message = String.format(
+                "Studio ArcheOn · %d-Day Payment Reminder\n\nNamaste %s,\nThis is an automated reminder that %d pending vendor bill(s) totaling ₹%,.2f are awaiting payment.\n\nPending Bills: %s\n\nPlease review and settle in the Client Portal: %s/client/invoices\n\n— MB's ArcheOn Design Studio",
+                reminderIntervalDays,
+                clientName,
+                clientBills.size(),
+                totalOutstanding,
+                String.join(", ", billRefs),
+                cleanBaseUrl
+        );
+        String waLink = "https://wa.me/" + phone.replace("+", "") + "?text=" + URLEncoder.encode(message, StandardCharsets.UTF_8);
+
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("clientId", client != null ? client.getId() : clientKey);
+        item.put("clientName", clientName);
+        item.put("phone", phone);
+        item.put("billCount", clientBills.size());
+        item.put("totalOutstanding", totalOutstanding);
+        item.put("whatsappMessage", message);
+        item.put("whatsappLink", waLink);
+        item.put("status", status);
+        return item;
     }
 
     /**
@@ -94,33 +219,7 @@ public class WhatsAppAutomationService {
         log.info("[WhatsApp Reminders - Trigger 2] Scanning unpaid vendor bills (interval >= {} days, force={})...",
                 reminderIntervalDays, forceAllPending);
 
-        Set<String> settledOrCancelled = Set.of("PAID", "PAID_CASH", "PAID_ONLINE", "REJECTED", "CANCELLED");
-        List<BillApprovalEntity> allBills = billRepository.findAll();
-
-        // Group due unpaid bills by clientId
-        Map<String, List<BillApprovalEntity>> dueBillsByClient = new LinkedHashMap<>();
-        for (BillApprovalEntity bill : allBills) {
-            if (bill.isDisputed()) continue;
-            String st = bill.getStatus() != null ? bill.getStatus().toUpperCase() : "PENDING";
-            if (settledOrCancelled.contains(st)) continue;
-
-            BigDecimal paid = bill.getPaidAmount() != null ? bill.getPaidAmount() : BigDecimal.ZERO;
-            BigDecimal amount = bill.getAmount() != null ? bill.getAmount() : BigDecimal.ZERO;
-            if (amount.subtract(paid).compareTo(BigDecimal.ZERO) <= 0) continue;
-
-            LocalDateTime referenceTime = bill.getLastReminderSentAt() != null
-                    ? bill.getLastReminderSentAt()
-                    : bill.getCreatedAt();
-
-            boolean isDue = forceAllPending
-                    || (referenceTime != null && ChronoUnit.DAYS.between(referenceTime, now) >= reminderIntervalDays);
-            if (!isDue) continue;
-
-            String clientKey = bill.getClientId() != null && !bill.getClientId().isBlank()
-                    ? bill.getClientId()
-                    : "UNASSIGNED";
-            dueBillsByClient.computeIfAbsent(clientKey, k -> new ArrayList<>()).add(bill);
-        }
+        Map<String, List<BillApprovalEntity>> dueBillsByClient = collectDueBillsByClient(now, reminderIntervalDays, forceAllPending);
 
         List<Map<String, Object>> dispatches = new ArrayList<>();
         int billsReminded = 0;
@@ -128,23 +227,15 @@ public class WhatsAppAutomationService {
         for (Map.Entry<String, List<BillApprovalEntity>> entry : dueBillsByClient.entrySet()) {
             String clientKey = entry.getKey();
             List<BillApprovalEntity> clientBills = entry.getValue();
+            Map<String, Object> item = buildClientReminderPayload(clientKey, clientBills, reminderIntervalDays, "REMINDER_DISPATCHED");
+            String phone = String.valueOf(item.get("phone"));
+            String clientName = String.valueOf(item.get("clientName"));
+            BigDecimal totalOutstanding = (BigDecimal) item.get("totalOutstanding");
 
-            ClientEntity client = resolveClient(clientKey);
-            String clientName = client != null ? client.getFullName() : "Client";
-            String rawPhone = client != null && client.getPhone() != null ? client.getPhone() : "+919876543210";
-            String phone = rawPhone.replaceAll("[^0-9+]", "");
-            if (!phone.startsWith("+") && phone.length() == 10) {
-                phone = "+91" + phone;
-            }
-
-            BigDecimal totalOutstanding = BigDecimal.ZERO;
-            List<String> billRefs = new ArrayList<>();
             for (BillApprovalEntity bill : clientBills) {
                 BigDecimal paid = bill.getPaidAmount() != null ? bill.getPaidAmount() : BigDecimal.ZERO;
                 BigDecimal bal = bill.getAmount().subtract(paid);
-                totalOutstanding = totalOutstanding.add(bal);
                 String ref = bill.getInvoiceNumber() != null ? bill.getInvoiceNumber() : bill.getBillId();
-                billRefs.add(ref + " (₹" + bal.toPlainString() + ")");
 
                 if (whatsAppNotificationService != null) {
                     whatsAppNotificationService.sendBillReminder(
@@ -163,17 +254,6 @@ public class WhatsAppAutomationService {
                 billsReminded++;
             }
 
-            String message = String.format(
-                    "Studio ArcheOn · %d-Day Payment Reminder\n\nNamaste %s,\nThis is an automated reminder that %d pending vendor bill(s) totaling ₹%,.2f are awaiting payment.\n\nPending Bills: %s\n\nPlease review and settle in the Client Portal: http://localhost:3000/client/invoices\n\n— MB's ArcheOn Design Studio",
-                    reminderIntervalDays,
-                    clientName,
-                    clientBills.size(),
-                    totalOutstanding,
-                    String.join(", ", billRefs)
-            );
-
-            String waLink = "https://wa.me/" + phone.replace("+", "") + "?text=" + URLEncoder.encode(message, StandardCharsets.UTF_8);
-
             if (auditEventRepository != null) {
                 auditEventRepository.save(AuditEventEntity.builder()
                         .actorId("SYSTEM_SCHEDULER")
@@ -189,15 +269,6 @@ public class WhatsAppAutomationService {
             log.info("[WhatsApp Reminders - Trigger 2] Dispatched {}-day reminder to {} ({}) for {} bill(s), total ₹{}",
                     reminderIntervalDays, clientName, phone, clientBills.size(), totalOutstanding);
 
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("clientId", client != null ? client.getId() : clientKey);
-            item.put("clientName", clientName);
-            item.put("phone", phone);
-            item.put("billCount", clientBills.size());
-            item.put("totalOutstanding", totalOutstanding);
-            item.put("whatsappMessage", message);
-            item.put("whatsappLink", waLink);
-            item.put("status", "REMINDER_DISPATCHED");
             dispatches.add(item);
         }
 

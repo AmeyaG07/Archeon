@@ -6,7 +6,10 @@ import {
   VendorPortalLayout,
   type VendorPortalSection,
 } from "@/components/portal/vendor/VendorPortalLayout";
+import { PortalAuthGuard } from "@/components/portal/shared/PortalAuthGuard";
 import { useAuth } from "@/providers/AuthProvider";
+
+const VENDOR_PORTAL_ROLES = ["VENDOR"];
 import {
   VendorLanguageProvider,
   useVendorLanguage,
@@ -57,10 +60,12 @@ function VendorPortalShellInner({ children }: { children: React.ReactNode }) {
 
 export function VendorPortalShell({ children }: { children: React.ReactNode }) {
   return (
-    <VendorLanguageProvider>
-      <Suspense fallback={null}>
-        <VendorPortalShellInner>{children}</VendorPortalShellInner>
-      </Suspense>
-    </VendorLanguageProvider>
+    <PortalAuthGuard allowedRoles={VENDOR_PORTAL_ROLES}>
+      <VendorLanguageProvider>
+        <Suspense fallback={null}>
+          <VendorPortalShellInner>{children}</VendorPortalShellInner>
+        </Suspense>
+      </VendorLanguageProvider>
+    </PortalAuthGuard>
   );
 }

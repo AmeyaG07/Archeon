@@ -6,7 +6,10 @@ import {
   ClientPortalLayout,
   type ClientPortalSection,
 } from "@/components/portal/client/ClientPortalLayout";
+import { PortalAuthGuard } from "@/components/portal/shared/PortalAuthGuard";
 import { useAuth } from "@/providers/AuthProvider";
+
+const CLIENT_PORTAL_ROLES = ["CLIENT"];
 
 const routes: Record<ClientPortalSection, string> = {
   dashboard: "/client",
@@ -30,17 +33,19 @@ export function ClientPortalShell({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
 
   return (
-    <ClientPortalLayout
-      activeSection={getActiveSection(pathname)}
-      clientName={user?.username || "Studio Client"}
-      clientReference="CLIENT-PORTAL"
-      onNavigate={(section) => router.push(routes[section])}
-      onLogout={async () => {
-        await logout();
-        router.push("/login");
-      }}
-    >
-      {children}
-    </ClientPortalLayout>
+    <PortalAuthGuard allowedRoles={CLIENT_PORTAL_ROLES}>
+      <ClientPortalLayout
+        activeSection={getActiveSection(pathname)}
+        clientName={user?.username || "Studio Client"}
+        clientReference="CLIENT-PORTAL"
+        onNavigate={(section) => router.push(routes[section])}
+        onLogout={async () => {
+          await logout();
+          router.push("/login");
+        }}
+      >
+        {children}
+      </ClientPortalLayout>
+    </PortalAuthGuard>
   );
 }

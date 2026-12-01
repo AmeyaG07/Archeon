@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { X, MessageSquare, Send, ExternalLink, CheckCircle2, AlertCircle, Phone, Receipt, Users, Clock3 } from "lucide-react";
+import { X, MessageSquare, Send, ExternalLink, CheckCircle2, AlertCircle, Receipt, Clock3, Copy, Check } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 
 interface ClientOption {
@@ -30,6 +30,7 @@ export function AdminNotifyBillsWhatsAppModal({
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [dispatchedItems, setDispatchedItems] = useState<any[]>([]);
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -77,12 +78,12 @@ export function AdminNotifyBillsWhatsAppModal({
     }
   };
 
-  const handleRunThreeDayReminders = async () => {
+  const handleRunThreeDayReminders = async (force = false) => {
     setSubmitting(true);
     setError(null);
     setSuccessMessage(null);
     try {
-      const res = await apiFetch("/api/billing/reminders/run-3day", {
+      const res = await apiFetch(`/api/billing/reminders/run-3day?force=${force}`, {
         method: "POST",
       });
       const data = await res.json();
@@ -90,17 +91,27 @@ export function AdminNotifyBillsWhatsAppModal({
       setDispatchedItems(dispatches);
       if (dispatches.length > 0) {
         setSuccessMessage(
-          `3-day automated reminders dispatched for ${data.clientsNotified ?? dispatches.length} client(s) across ${data.remindersDispatched ?? dispatches.length} pending vendor bill(s).`
+          `Ready WhatsApp reminder links prepared for ${data.clientsNotified ?? dispatches.length} client(s) across ${data.remindersDispatched ?? dispatches.length} pending vendor bill(s). Click "Open WhatsApp" or "Copy" below.`
         );
       } else {
         setSuccessMessage(
-          `3-day automated schedule active (every ${data?.reminderIntervalDays ?? 3} days). No pending vendor bills are currently overdue for a reminder.`
+          `3-day reminder schedule active (every ${data?.reminderIntervalDays ?? 3} days). No pending vendor bills are currently overdue for a reminder.`
         );
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to run 3-day automated reminders.");
+      setError(err instanceof Error ? err.message : "Failed to prepare WhatsApp reminders.");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleCopyMessage = async (text: string, idx: number) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedIdx(idx);
+      setTimeout(() => setCopiedIdx(null), 2000);
+    } catch {
+      // Ignore clipboard errors
     }
   };
 
@@ -205,33 +216,55 @@ export function AdminNotifyBillsWhatsAppModal({
           {dispatchedItems.length > 0 && (
             <div className="space-y-2 pt-2 border-t border-[#E8E6E0]">
               <p className="font-mono text-[10px] uppercase tracking-wider text-[#128C7E] font-bold">
-                Direct WhatsApp Links ({dispatchedItems.length}):
+                Ready WhatsApp Messages ({dispatchedItems.length}) — Click to Send Directly:
               </p>
-              <div className="max-h-48 overflow-y-auto space-y-2 pr-1">
-                {dispatchedItems.map((item, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between p-2.5 bg-white border border-[#D8D6D0] rounded-sm text-xs"
-                  >
-                    <div>
-                      <p className="font-medium text-[#171717]">{item.clientName}</p>
-                      <p className="font-mono text-[10px] text-[#77736C]">
-                        {item.phone} · ₹{Number(item.totalOutstanding || 0).toLocaleString()} ({item.billCount} bills)
-                      </p>
+              <div className="max-h-60 overflow-y-auto space-y-2.5 pr-1">
+                {dispatchedItems.map((item, idx) => {
+                  const readyText = item.whatsappMessage || item.message || "";
+                  return (
+                    <div
+                      key={idx}
+                      className="p-3 bg-white border border-[#D8D6D0] rounded-sm text-xs space-y-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="font-medium text-[#171717]">{item.clientName}</p>
+                          <p className="font-mono text-[10px] text-[#77736C]">
+                            {item.phone} · ₹{Number(item.totalOutstanding || 0).toLocaleString("en-IN")} ({item.billCount} bills)
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {readyText && (
+                            <button
+                              type="button"
+                              onClick={() => handleCopyMessage(readyText, idx)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-[#D8D6D0] bg-[#FAF9F6] text-[#55514A] hover:text-[#171717] rounded text-[11px] font-mono transition-colors cursor-pointer"
+                            >
+                              {copiedIdx === idx ? <Check size={12} className="text-[#128C7E]" /> : <Copy size={12} />}
+                              {copiedIdx === idx ? "Copied" : "Copy"}
+                            </button>
+                          )}
+                          {item.whatsappLink && (
+                            <a
+                              href={item.whatsappLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#25D366] text-white rounded text-[11px] font-mono hover:bg-[#128C7E] transition-colors"
+                            >
+                              <ExternalLink size={12} />
+                              Open WhatsApp
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                      {readyText && (
+                        <pre className="whitespace-pre-wrap font-sans text-[11px] leading-relaxed text-[#55514A] bg-[#F7FCF9] border border-[#E0EFE6] p-2.5 rounded">
+                          {readyText}
+                        </pre>
+                      )}
                     </div>
-                    {item.whatsappLink && (
-                      <a
-                        href={item.whatsappLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#25D366] text-white rounded text-[11px] font-mono hover:bg-[#128C7E] transition-colors"
-                      >
-                        <ExternalLink size={12} />
-                        Open Chat
-                      </a>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -242,22 +275,33 @@ export function AdminNotifyBillsWhatsAppModal({
               <Clock3 size={15} className="shrink-0 mt-0.5 text-[#A58A64]" />
               <div>
                 <p className="font-mono text-[10px] uppercase tracking-wider text-[#171717] font-semibold">
-                  Automated 3-Day Pending Bill Reminder · Active (Daily 9:00 AM)
+                  3-Day Pending Bill Reminders · Ready WhatsApp Format
                 </p>
                 <p className="text-[11px] text-[#55514A] mt-0.5">
-                  Automatically sends a WhatsApp reminder every 3 days to clients with unpaid vendor bills.
+                  Prepare ready-to-send WhatsApp reminder messages for due bills (3+ days) or all pending bills without Meta Cloud API.
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={handleRunThreeDayReminders}
-              disabled={submitting}
-              className="shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 border border-[#128C7E] bg-white text-[#128C7E] hover:bg-[#E8F8EE] font-mono text-[10px] uppercase tracking-wider rounded-sm transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              <Clock3 size={12} />
-              Run 3-Day Due Now
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleRunThreeDayReminders(false)}
+                disabled={submitting}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-[#128C7E] bg-white text-[#128C7E] hover:bg-[#E8F8EE] font-mono text-[10px] uppercase tracking-wider rounded-sm transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                <Clock3 size={12} />
+                Due (3+ Days)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleRunThreeDayReminders(true)}
+                disabled={submitting}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-[#A58A64] bg-white text-[#8A6D43] hover:bg-[#FAF5EB] font-mono text-[10px] uppercase tracking-wider rounded-sm transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                <MessageSquare size={12} />
+                All Pending
+              </button>
+            </div>
           </div>
 
           {/* Action Buttons */}
@@ -276,7 +320,7 @@ export function AdminNotifyBillsWhatsAppModal({
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-[#128C7E] hover:bg-[#25D366] text-white text-xs font-mono uppercase tracking-widest font-semibold transition-colors rounded-sm shadow-sm disabled:opacity-50 cursor-pointer"
             >
               <Send size={14} />
-              {submitting ? "Sending WhatsApp..." : "Send WhatsApp Notification"}
+              {submitting ? "Preparing WhatsApp..." : "Prepare Ready WhatsApp Links"}
             </button>
           </div>
         </div>

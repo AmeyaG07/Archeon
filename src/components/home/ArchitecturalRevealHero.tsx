@@ -226,6 +226,8 @@ export function ArchitecturalRevealHero({
 
           {/* Hero Heading - 4-Line Editorial Serif Composition */}
           <h1 className="font-serif text-[34px] xs:text-[40px] sm:text-[48px] lg:text-[58px] xl:text-[64px] leading-[0.95] tracking-[-0.025em] [text-shadow:0_4px_24px_rgba(0,0,0,0.65)]">
+
+
             <span className="block font-normal text-[#F5F2EB]">
               Spaces
             </span>

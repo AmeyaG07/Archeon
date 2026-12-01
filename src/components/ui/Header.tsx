@@ -199,12 +199,11 @@ export function Header({
 
               {/* Atelier Architectural Stamp */}
               <div className="hidden flex-col border-l border-[#B68A4A]/30 pl-2.5 xl:flex">
-                <span className="font-['Cinzel',serif] text-[9.5px] font-semibold tracking-[0.24em] text-[#E0D8C3] uppercase group-hover:text-[#C6A779] transition-colors">
-                  MB&apos;s
+
+                <span className="block font-serif font-semibold uppercase tracking-[-0.01em] text-[1.08em] leading-[0.95] bg-gradient-to-b from-[#EAD5B0] via-[#D4B480] to-[#B6925C] bg-clip-text text-transparent">
+                  Fine To Finesse.
                 </span>
-                <span className="font-mono text-[8px] tracking-[0.18em] text-[#B68A4A] uppercase">
-                  Ar. Mandar Bhalekar
-                </span>
+
               </div>
             </Link>
           </div>

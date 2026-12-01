@@ -5,7 +5,17 @@ import {
   AdminPortalLayout,
   type AdminPortalSection,
 } from "@/components/portal/admin/AdminPortalLayout";
+import { AdminDueRemindersPopup } from "@/components/portal/admin/AdminDueRemindersPopup";
+import { PortalAuthGuard } from "@/components/portal/shared/PortalAuthGuard";
 import { useAuth } from "@/providers/AuthProvider";
+
+const ADMIN_PORTAL_ROLES = [
+  "ADMIN",
+  "STAFF",
+  "ARCHITECT",
+  "FINANCE_MANAGER",
+  "PROJECT_MANAGER",
+];
 
 const routes: Record<AdminPortalSection, string> = {
   dashboard: "/admin",
@@ -44,18 +54,21 @@ export function AdminPortalShell({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
 
   return (
-    <AdminPortalLayout
-      activeSection={getActiveSection(pathname)}
-      adminName={user?.username || "Studio Principal"}
-      adminRole={user?.role ? user.role.replace("ROLE_", "") : "Administration"}
-      adminReference="ARCHEON-STUDIO"
-      onNavigate={(section) => router.push(routes[section])}
-      onLogout={async () => {
-        await logout();
-        router.push("/login");
-      }}
-    >
-      {children}
-    </AdminPortalLayout>
+    <PortalAuthGuard allowedRoles={ADMIN_PORTAL_ROLES}>
+      <AdminPortalLayout
+        activeSection={getActiveSection(pathname)}
+        adminName={user?.username || "Studio Principal"}
+        adminRole={user?.role ? user.role.replace("ROLE_", "") : "Administration"}
+        adminReference="ARCHEON-STUDIO"
+        onNavigate={(section) => router.push(routes[section])}
+        onLogout={async () => {
+          await logout();
+          router.push("/login");
+        }}
+      >
+        <AdminDueRemindersPopup />
+        {children}
+      </AdminPortalLayout>
+    </PortalAuthGuard>
   );
 }
