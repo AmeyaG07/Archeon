@@ -117,6 +117,18 @@ public class OperationalProjectController {
         }
     }
 
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> deleteProject(@PathVariable UUID id, Authentication auth) {
+        try {
+            projectService.deleteProject(id, auth);
+            return ResponseEntity.noContent().build();
+        } catch (AccessDeniedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
     // ==========================================
     // 2. Vendor Assignments
     // ==========================================
@@ -157,6 +169,37 @@ public class OperationalProjectController {
         try {
             VendorAssignmentResponse res = projectService.updateVendorAssignmentStatus(id, vendorId, req, auth);
             return ResponseEntity.ok(res);
+        } catch (AccessDeniedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PutMapping("/{id}/vendors/{vendorId}")
+    public ResponseEntity<?> updateVendorAssignment(
+            @PathVariable UUID id,
+            @PathVariable UUID vendorId,
+            @RequestBody UpdateVendorAssignmentRequest req,
+            Authentication auth) {
+        try {
+            VendorAssignmentResponse res = projectService.updateVendorAssignment(id, vendorId, req, auth);
+            return ResponseEntity.ok(res);
+        } catch (AccessDeniedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @DeleteMapping("/{id}/vendors/{vendorId}")
+    public ResponseEntity<?> removeVendorAssignment(
+            @PathVariable UUID id,
+            @PathVariable UUID vendorId,
+            Authentication auth) {
+        try {
+            projectService.removeVendorAssignment(id, vendorId, auth);
+            return ResponseEntity.noContent().build();
         } catch (AccessDeniedException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException | IllegalStateException e) {

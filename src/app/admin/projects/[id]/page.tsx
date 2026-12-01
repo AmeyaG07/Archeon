@@ -18,12 +18,18 @@ import {
   User,
   Users,
   UserPlus,
+  Edit3,
+  Trash2,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { emitToast } from "@/providers/ToastProvider";
 import { PortalDashboardSkeleton } from "@/components/portal/shared/PortalSkeleton";
 import { DualImageUpload } from "@/components/ui/DualImageUpload";
-import { AdminAssignVendorModal } from "@/components/portal/admin/AdminAssignVendorModal";
+import {
+  AdminAssignVendorModal,
+  type ProjectVendorAssignmentRecord,
+} from "@/components/portal/admin/AdminAssignVendorModal";
+import { AdminEditProjectModal } from "@/components/portal/admin/AdminEditProjectModal";
 
 interface ProjectDetail {
   id: string;
@@ -39,6 +45,7 @@ interface ProjectDetail {
   expectedCompletionDate?: string;
   lastVisitDate?: string;
   progressPercentage?: number;
+  assignedVendors?: ProjectVendorAssignmentRecord[];
   phases?: Array<{
     id: string;
     name: string;
@@ -114,6 +121,9 @@ export default function AdminProjectDetailPage() {
   const [photoUrl, setPhotoUrl] = useState("");
   const [showPhotoForm, setShowPhotoForm] = useState(false);
   const [isAssignVendorModalOpen, setIsAssignVendorModalOpen] = useState(false);
+  const [editingVendorId, setEditingVendorId] = useState<string | null>(null);
+  const [isEditProjectModalOpen, setIsEditProjectModalOpen] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   // Phases & Milestones form states
   const [showPhaseForm, setShowPhaseForm] = useState(false);
@@ -201,6 +211,30 @@ export default function AdminProjectDetailPage() {
   // One-click log today's date
   const handleLogToday = async () => {
     await submitSiteVisitDate(getLocalTodayIso());
+  };
+
+  // Delete project
+  const handleDeleteProject = async () => {
+    if (!projectId) return;
+    setActionLoading(true);
+    try {
+      const res = await apiFetch(`/api/operational-projects/${projectId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || `Failed to delete project (HTTP ${res.status})`);
+      }
+      emitToast("Project permanently deleted.", "success");
+      router.push("/admin/projects");
+    } catch (err: unknown) {
+      console.error("Failed to delete project:", err);
+      const msg = err instanceof Error ? err.message : "Could not delete project.";
+      emitToast(msg, "error");
+      setShowDeleteConfirm(false);
+    } finally {
+      setActionLoading(false);
+    }
   };
 
   // Update project status (PLANNING, IN_PROGRESS, ON_HOLD, COMPLETED)
@@ -382,6 +416,22 @@ export default function AdminProjectDetailPage() {
           <span className="font-mono text-xs text-[#777777]">
             Ref: {project?.projectReference || project?.id?.substring(0, 8)}
           </span>
+          <button
+            type="button"
+            disabled={actionLoading}
+            onClick={() => setIsEditProjectModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-sm border border-[#D8D6D0] bg-white px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-[#171717] hover:border-[#A58A64] hover:text-[#987543] transition-colors cursor-pointer"
+          >
+            <Edit3 size={12} /> Edit Project
+          </button>
+          <button
+            type="button"
+            disabled={actionLoading}
+            onClick={() => setShowDeleteConfirm(true)}
+            className="inline-flex items-center gap-1.5 rounded-sm border border-[#E3C9C5] bg-[#FAF3F1] px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-[#9A5147] hover:bg-[#9A5147] hover:text-white transition-colors cursor-pointer"
+          >
+            <Trash2 size={12} /> Delete Project
+          </button>
         </div>
       </div>
 
@@ -681,10 +731,13 @@ export default function AdminProjectDetailPage() {
           </div>
           <div className="flex items-center gap-3">
             <span className="font-mono text-xs text-[#777777]">
-              {expenseSummary?.vendors?.length || 0} Vendors Assigned
+              {project?.assignedVendors?.length ?? expenseSummary?.vendors?.length ?? 0} Vendors Assigned
             </span>
             <button
-              onClick={() => setIsAssignVendorModalOpen(true)}
+              onClick={() => {
+                setEditingVendorId(null);
+                setIsAssignVendorModalOpen(true);
+              }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#171717] text-white hover:bg-[#A58A64] font-mono text-[10px] uppercase tracking-wider rounded-sm transition-colors shadow-xs"
             >
               <UserPlus size={12} /> + Assign Vendor
@@ -702,10 +755,11 @@ export default function AdminProjectDetailPage() {
               <thead>
                 <tr className="border-b border-[#D8D6D0] text-[#777777] uppercase text-[11px] tracking-[0.12em]">
                   <th className="py-4 px-5">Vendor</th>
-                  <th className="py-4 px-5">Trade Category</th>
+                  <th className="py-4 px-5">Scope / Trade</th>
                   <th className="py-4 px-5 text-right">Settled Bills</th>
                   <th className="py-4 px-5 text-right">Pending Bills</th>
                   <th className="py-4 px-5 text-right">Total Billed</th>
+                  <th className="py-4 px-5 text-right">Assignment</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E3DE]">
@@ -716,10 +770,25 @@ export default function AdminProjectDetailPage() {
                   const pCnt = Number(v.pendingBillsCount ?? v.pendingCount ?? 0);
                   const tot = Number(v.totalSpending ?? v.totalBilled ?? (sAmt + pAmt));
                   const name = v.vendorBusinessName || v.vendorName || "Contractor";
+                  const assignmentMatch = project?.assignedVendors?.find(
+                    (a) => a.vendorId === v.vendorId
+                  );
                   return (
                     <tr key={`${v.vendorId || name}-${idx}`} className="hover:bg-[#FAF9F5]">
-                      <td className="py-4 px-5 font-semibold text-[#111111]">{name}</td>
-                      <td className="py-4 px-5 text-xs text-[#777777]">{v.tradeCategory || "Contractor"}</td>
+                      <td className="py-4 px-5 font-semibold text-[#111111]">
+                        <div>{name}</div>
+                        {assignmentMatch && (
+                          <div className="mt-0.5 flex items-center gap-2 font-mono text-[10px] font-normal text-[#777777]">
+                            <span>{assignmentMatch.status}</span>
+                            {assignmentMatch.contractAmount != null && (
+                              <span>· Budget ₹{Number(assignmentMatch.contractAmount).toLocaleString("en-IN")}</span>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-4 px-5 text-xs text-[#777777]">
+                        {assignmentMatch?.scopeOfWork || v.tradeCategory || "Contractor"}
+                      </td>
                       <td className="py-4 px-5 text-right font-medium tabular-nums text-[#10B981]">
                         ₹{sAmt.toLocaleString("en-IN")} ({sCnt})
                       </td>
@@ -728,6 +797,22 @@ export default function AdminProjectDetailPage() {
                       </td>
                       <td className="py-4 px-5 text-right text-base font-bold tabular-nums text-[#111111]">
                         ₹{tot.toLocaleString("en-IN")}
+                      </td>
+                      <td className="py-4 px-5 text-right">
+                        {assignmentMatch ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingVendorId(assignmentMatch.vendorId);
+                              setIsAssignVendorModalOpen(true);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-sm border border-[#D8D6D0] bg-[#FAF9F5] px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-[#171717] hover:border-[#A58A64] hover:text-[#987543] transition-colors cursor-pointer"
+                          >
+                            <Edit3 size={11} /> Edit
+                          </button>
+                        ) : (
+                          <span className="font-mono text-[10px] text-[#99958D]">Unassigned</span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -738,14 +823,74 @@ export default function AdminProjectDetailPage() {
         )}
       </div>
 
-      {/* Assign Vendor Modal */}
+      {/* Assign / Edit Vendor Modal */}
       <AdminAssignVendorModal
         projectId={projectId}
         projectName={project?.name || "Project"}
         isOpen={isAssignVendorModalOpen}
-        onClose={() => setIsAssignVendorModalOpen(false)}
+        initialEditingVendorId={editingVendorId}
+        onClose={() => {
+          setIsAssignVendorModalOpen(false);
+          setEditingVendorId(null);
+        }}
         onVendorAssigned={loadData}
       />
+
+      {/* Edit Project Modal */}
+      <AdminEditProjectModal
+        projectId={projectId}
+        isOpen={isEditProjectModalOpen}
+        onClose={() => setIsEditProjectModalOpen(false)}
+        onProjectUpdated={() => {
+          emitToast("Project details updated.", "success");
+          void loadData();
+        }}
+      />
+
+      {/* Delete Confirmation Modal */}
+      {showDeleteConfirm && (
+        <div
+          data-lenis-prevent="true"
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md border border-[#D8D6D0] bg-[#FAF9F5] p-6 shadow-2xl">
+            <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-[#9A5147]">
+              Confirm Deletion
+            </p>
+            <h3 className="mt-2 font-serif text-2xl text-[#171717]">
+              Delete {project?.name}?
+            </h3>
+            <p className="mt-2 font-mono text-xs text-[#77736C]">
+              Reference: <span className="font-semibold text-[#171717]">{project?.projectReference}</span>
+            </p>
+            <p className="mt-3 text-xs leading-relaxed text-[#55514A]">
+              This will permanently remove this project record along with its phases,
+              milestones, tasks, site updates, and vendor assignments.
+            </p>
+            <div className="mt-6 flex justify-end gap-3 border-t border-[#D8D6D0] pt-4">
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => setShowDeleteConfirm(false)}
+                className="border border-[#D8D6D0] bg-white px-4 py-2 font-mono text-[10px] uppercase tracking-wider text-[#77736C] hover:border-[#171717] hover:text-[#171717] transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => void handleDeleteProject()}
+                className="inline-flex items-center gap-1.5 bg-[#9A5147] px-5 py-2 font-mono text-[10px] uppercase tracking-wider text-white hover:bg-[#7D3E35] disabled:opacity-50 transition-colors"
+              >
+                <Trash2 size={12} />
+                {actionLoading ? "Deleting..." : "Delete Project"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

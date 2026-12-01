@@ -79,6 +79,12 @@ public class OperationalProjectService {
     @Autowired
     private AuditEventRepository auditEventRepository;
 
+    @Autowired(required = false)
+    private DocumentRepository documentRepository;
+
+    @Autowired(required = false)
+    private SiteUpdateRepository siteUpdateRepository;
+
     private static final Set<String> ALLOWED_PM_ROLES = Set.of(
             "ROLE_PROJECT_MANAGER", "ROLE_ADMIN", "ROLE_PRINCIPAL_ARCHITECT", "ROLE_STAFF"
     );
@@ -215,6 +221,7 @@ public class OperationalProjectService {
                 .clientReference(client != null ? client.getClientReference() : null)
                 .clientName(client != null ? client.getFullName() : null)
                 .projectManagerUsername(p.getProjectManagerUsername())
+                .siteAddress(p.getSiteAddress())
                 .status(p.getStatus())
                 .progressPercentage(p.getProgressPercentage())
                 .startDate(p.getStartDate())
@@ -542,6 +549,24 @@ public class OperationalProjectService {
             String upperPt = rawPt.toUpperCase();
             p.setProjectType(ALLOWED_PROJECT_TYPES.contains(upperPt) ? upperPt : rawPt);
         }
+        if (req.getClientId() != null && !req.getClientId().equals(p.getClientId())) {
+            ClientEntity client = clientRepository.findById(req.getClientId())
+                    .orElseThrow(() -> new IllegalArgumentException("Client not found: " + req.getClientId()));
+            if (!"ACTIVE".equalsIgnoreCase(client.getStatus())) {
+                throw new IllegalArgumentException("Cannot associate project with inactive or suspended client: " + client.getClientReference());
+            }
+            p.setClientId(req.getClientId());
+        }
+        if (StringUtils.hasText(req.getStatus())) {
+            String nextStatus = req.getStatus().trim().toUpperCase();
+            if (!ALLOWED_PROJECT_STATUSES.contains(nextStatus)) {
+                throw new IllegalArgumentException("Invalid status: " + req.getStatus() + ". Allowed: " + ALLOWED_PROJECT_STATUSES);
+            }
+            p.setStatus(nextStatus);
+            if ("COMPLETED".equals(nextStatus) && p.getActualCompletionDate() == null && req.getActualCompletionDate() == null) {
+                p.setActualCompletionDate(LocalDate.now());
+            }
+        }
         if (req.getProjectManagerUsername() != null) {
             String validatedPm = validateAndResolveProjectManager(req.getProjectManagerUsername());
             p.setProjectManagerUsername(validatedPm);
@@ -645,6 +670,67 @@ public class OperationalProjectService {
                 .notes("Archived by studio administration.")
                 .build();
         return updateProjectStatus(id, req, auth);
+    }
+
+    @Transactional
+    public void deleteProject(UUID id, Authentication auth) {
+        validateStaffOrPm(auth);
+
+        OperationalProjectEntity p = projectRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Operational project not found: " + id));
+
+        validateProjectAccess(p, auth);
+
+        if ("ARCHIVED".equalsIgnoreCase(p.getStatus())) {
+            boolean isAdmin = auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+            if (!isAdmin) {
+                throw new AccessDeniedException("Only studio administrators can delete an ARCHIVED project.");
+            }
+        }
+
+        // Unlink documents before deleting project (documents.fk_doc_project uses ON DELETE RESTRICT)
+        if (documentRepository != null) {
+            List<DocumentEntity> linkedDocs = documentRepository.findByProjectId(id);
+            if (!linkedDocs.isEmpty()) {
+                for (DocumentEntity doc : linkedDocs) {
+                    doc.setProjectId(null);
+                    doc.setUpdatedAt(LocalDateTime.now());
+                }
+                documentRepository.saveAll(linkedDocs);
+            }
+        }
+
+        // Clean up child operational entities cleanly across both PostgreSQL and test databases
+        if (siteUpdateRepository != null) {
+            List<SiteUpdateEntity> updates = siteUpdateRepository.findByProjectIdOrderByCreatedAtDesc(id);
+            if (!updates.isEmpty()) siteUpdateRepository.deleteAll(updates);
+        }
+        List<ProjectTaskEntity> tasks = taskRepository.findByProjectIdOrderByDueDateAsc(id);
+        if (!tasks.isEmpty()) taskRepository.deleteAll(tasks);
+
+        List<ProjectMilestoneEntity> milestones = milestoneRepository.findByProjectIdOrderByDueDateAsc(id);
+        if (!milestones.isEmpty()) milestoneRepository.deleteAll(milestones);
+
+        List<ProjectPhaseEntity> phases = phaseRepository.findByProjectIdOrderBySequenceOrderAsc(id);
+        if (!phases.isEmpty()) phaseRepository.deleteAll(phases);
+
+        List<ProjectVendorAssignmentEntity> assignments = vendorAssignmentRepository.findByProjectId(id);
+        if (!assignments.isEmpty()) vendorAssignmentRepository.deleteAll(assignments);
+
+        String projectRef = p.getProjectReference();
+        String projectName = p.getName();
+        projectRepository.delete(p);
+
+        auditEventRepository.save(AuditEventEntity.builder()
+                .actorId(auth.getName())
+                .actorRole("STAFF")
+                .action("OPERATIONAL_PROJECT_DELETED")
+                .entityName("OperationalProject")
+                .entityId(id.toString())
+                .detailsJson(String.format("{\"reference\": \"%s\", \"name\": \"%s\"}",
+                        projectRef != null ? projectRef.replace("\"", "'") : "",
+                        projectName != null ? projectName.replace("\"", "'") : ""))
+                .build());
     }
 
     // ==========================================
@@ -765,6 +851,113 @@ public class OperationalProjectService {
                 .build());
 
         return toVendorAssignmentResponse(saved, project, vendor, auth);
+    }
+
+    @Transactional
+    public VendorAssignmentResponse updateVendorAssignment(UUID projectId, UUID vendorId, UpdateVendorAssignmentRequest req, Authentication auth) {
+        validateStaffOrPm(auth);
+
+        OperationalProjectEntity project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new IllegalArgumentException("Operational project not found: " + projectId));
+
+        checkNotArchived(project, "update vendor assignment");
+
+        ProjectVendorAssignmentEntity assignment = vendorAssignmentRepository.findByProjectIdAndVendorId(projectId, vendorId)
+                .orElseThrow(() -> new IllegalArgumentException("Vendor assignment not found for vendor " + vendorId));
+
+        UUID resolvedVendorId = vendorId;
+        if (req.getVendorId() != null && !req.getVendorId().equals(vendorId)) {
+            VendorEntity newVendor = vendorRepository.findById(req.getVendorId())
+                    .orElseThrow(() -> new IllegalArgumentException("Vendor not found: " + req.getVendorId()));
+            if (!"ACTIVE".equalsIgnoreCase(newVendor.getStatus())) {
+                throw new IllegalArgumentException("Cannot assign inactive or suspended vendor: " + newVendor.getVendorReference());
+            }
+            if (vendorAssignmentRepository.existsByProjectIdAndVendorId(projectId, req.getVendorId())) {
+                throw new IllegalArgumentException("Vendor " + newVendor.getVendorReference() + " is already assigned to this project.");
+            }
+            assignment.setVendorId(req.getVendorId());
+            resolvedVendorId = req.getVendorId();
+        }
+
+        VendorEntity vendor = vendorRepository.findById(resolvedVendorId).orElse(null);
+
+        if (req.getScopeOfWork() != null) {
+            String trimmedScope = req.getScopeOfWork().trim();
+            assignment.setScopeOfWork(!trimmedScope.isEmpty()
+                    ? trimmedScope
+                    : (vendor != null && StringUtils.hasText(vendor.getCategory()) ? vendor.getCategory() : "General Scope"));
+        }
+
+        if (req.getContractAmount() != null && req.getContractAmount().compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Contract amount cannot be negative");
+        }
+        assignment.setContractAmount(req.getContractAmount());
+
+        if (StringUtils.hasText(req.getStatus())) {
+            String newStatus = req.getStatus().trim().toUpperCase();
+            if (!ALLOWED_VENDOR_ASSIGNMENT_STATUSES.contains(newStatus)) {
+                throw new IllegalArgumentException("Invalid status: " + req.getStatus() + ". Allowed: " + ALLOWED_VENDOR_ASSIGNMENT_STATUSES);
+            }
+            assignment.setStatus(newStatus);
+            if ("COMPLETED".equals(newStatus)) {
+                if (assignment.getCompletedAt() == null) {
+                    assignment.setCompletedAt(LocalDateTime.now());
+                }
+            } else {
+                assignment.setCompletedAt(null);
+            }
+        }
+
+        assignment.setNotes(req.getNotes() != null && !req.getNotes().trim().isEmpty() ? req.getNotes().trim() : null);
+
+        ProjectVendorAssignmentEntity saved = vendorAssignmentRepository.save(assignment);
+
+        auditEventRepository.save(AuditEventEntity.builder()
+                .actorId(auth.getName())
+                .actorRole("STAFF")
+                .action("PROJECT_VENDOR_ASSIGNMENT_UPDATED")
+                .entityName("ProjectVendorAssignment")
+                .entityId(saved.getId().toString())
+                .detailsJson(String.format("{\"project\": \"%s\", \"vendor\": \"%s\", \"status\": \"%s\"}",
+                        project.getProjectReference(), vendor != null ? vendor.getVendorReference() : resolvedVendorId, saved.getStatus()))
+                .build());
+
+        return toVendorAssignmentResponse(saved, project, vendor, auth);
+    }
+
+    @Transactional
+    public void removeVendorAssignment(UUID projectId, UUID vendorId, Authentication auth) {
+        validateStaffOrPm(auth);
+
+        OperationalProjectEntity project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new IllegalArgumentException("Operational project not found: " + projectId));
+
+        checkNotArchived(project, "remove vendor assignment");
+
+        ProjectVendorAssignmentEntity assignment = vendorAssignmentRepository.findByProjectIdAndVendorId(projectId, vendorId)
+                .orElseThrow(() -> new IllegalArgumentException("Vendor assignment not found for vendor " + vendorId));
+
+        List<ProjectTaskEntity> assignedTasks = taskRepository.findByProjectIdAndAssignedVendorIdOrderByDueDateAsc(projectId, vendorId);
+        if (!assignedTasks.isEmpty()) {
+            for (ProjectTaskEntity task : assignedTasks) {
+                task.setAssignedVendorId(null);
+            }
+            taskRepository.saveAll(assignedTasks);
+        }
+
+        VendorEntity vendor = vendorRepository.findById(vendorId).orElse(null);
+        UUID assignmentId = assignment.getId();
+        vendorAssignmentRepository.delete(assignment);
+
+        auditEventRepository.save(AuditEventEntity.builder()
+                .actorId(auth.getName())
+                .actorRole("STAFF")
+                .action("PROJECT_VENDOR_UNASSIGNED")
+                .entityName("ProjectVendorAssignment")
+                .entityId(assignmentId.toString())
+                .detailsJson(String.format("{\"project\": \"%s\", \"vendor\": \"%s\"}",
+                        project.getProjectReference(), vendor != null ? vendor.getVendorReference() : vendorId))
+                .build());
     }
 
     // ==========================================

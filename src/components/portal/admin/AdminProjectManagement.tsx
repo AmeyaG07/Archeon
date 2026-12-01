@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Search,
   FolderKanban,
@@ -14,6 +14,9 @@ import {
   Filter,
   ChevronDown,
   X,
+  Edit3,
+  Trash2,
+  UserPlus,
 } from "lucide-react";
 
 export type AdminProjectStatus =
@@ -59,6 +62,9 @@ interface AdminProjectManagementProps {
   onRefresh?: () => void;
   onOpenProject: (projectId: string) => void;
   onCreateProject?: () => void;
+  onEditProject?: (projectId: string) => void;
+  onDeleteProject?: (projectId: string) => Promise<void> | void;
+  onManageVendors?: (projectId: string, projectName: string) => void;
   onAdjustMilestone?: (
     projectId: string,
     nextCompleted: number,
@@ -131,6 +137,9 @@ export function AdminProjectManagement({
   onRefresh,
   onOpenProject,
   onCreateProject,
+  onEditProject,
+  onDeleteProject,
+  onManageVendors,
   onAdjustMilestone,
   onUpdateProgress,
 }: AdminProjectManagementProps) {
@@ -143,6 +152,32 @@ export function AdminProjectManagement({
     "recent" | "oldest" | "name"
   >("recent");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<AdminProjectRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [pinnedOrderIds, setPinnedOrderIds] = useState<string[]>([]);
+  const projectIdsKey = useMemo(
+    () => projects.map((p) => p.id).sort().join("|"),
+    [projects]
+  );
+  const latestProjectsRef = useRef(projects);
+  latestProjectsRef.current = projects;
+
+  // Recompute sort order ONLY when project list membership changes or user changes sortOrder
+  // (Prevents cards from jumping out from under the cursor during inline milestone completion edits)
+  useEffect(() => {
+    const sorted = [...latestProjectsRef.current].sort((a, b) => {
+      if (sortOrder === "name") {
+        return a.name.localeCompare(b.name);
+      }
+      const dateA = new Date(a.lastUpdated).getTime();
+      const dateB = new Date(b.lastUpdated).getTime();
+      if (sortOrder === "oldest") {
+        return dateA - dateB;
+      }
+      return dateB - dateA;
+    });
+    setPinnedOrderIds(sorted.map((p) => p.id));
+  }, [projectIdsKey, sortOrder]);
 
   const counts = useMemo(() => {
     return {
@@ -188,21 +223,21 @@ export function AdminProjectManagement({
       return matchesSearch && matchesStatus && matchesCategory;
     });
 
+    const orderIndex = new Map(pinnedOrderIds.map((id, idx) => [id, idx]));
     return [...results].sort((a, b) => {
+      const idxA = orderIndex.get(a.id);
+      const idxB = orderIndex.get(b.id);
+      if (idxA !== undefined && idxB !== undefined) {
+        return idxA - idxB;
+      }
       if (sortOrder === "name") {
         return a.name.localeCompare(b.name);
       }
-
       const dateA = new Date(a.lastUpdated).getTime();
       const dateB = new Date(b.lastUpdated).getTime();
-
-      if (sortOrder === "oldest") {
-        return dateA - dateB;
-      }
-
-      return dateB - dateA;
+      return sortOrder === "oldest" ? dateA - dateB : dateB - dateA;
     });
-  }, [projects, search, statusFilter, categoryFilter, sortOrder]);
+  }, [projects, search, statusFilter, categoryFilter, sortOrder, pinnedOrderIds]);
 
   const hasActiveFilters =
     statusFilter !== "All" ||
@@ -443,6 +478,11 @@ export function AdminProjectManagement({
                 key={project.id}
                 project={project}
                 onOpen={() => onOpenProject(project.id)}
+                onEdit={onEditProject ? () => onEditProject(project.id) : undefined}
+                onDelete={onDeleteProject ? () => setDeleteTarget(project) : undefined}
+                onManageVendors={
+                  onManageVendors ? () => onManageVendors(project.id, project.name) : undefined
+                }
                 onAdjustMilestone={onAdjustMilestone}
                 onUpdateProgress={onUpdateProgress}
               />
@@ -450,6 +490,60 @@ export function AdminProjectManagement({
           </div>
         )}
       </section>
+
+      {/* Delete Project Confirmation Modal */}
+      {deleteTarget && onDeleteProject && (
+        <div
+          data-lenis-prevent="true"
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md border border-[#D8D6D0] bg-[#FAF9F5] p-6 shadow-2xl">
+            <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-[#9A5147]">
+              Confirm Deletion
+            </p>
+            <h3 className="mt-2 font-serif text-2xl text-[#171717]">
+              Delete {deleteTarget.name}?
+            </h3>
+            <p className="mt-2 font-mono text-xs text-[#77736C]">
+              Reference: <span className="font-semibold text-[#171717]">{deleteTarget.reference}</span>
+            </p>
+            <p className="mt-3 text-xs leading-relaxed text-[#55514A]">
+              This will permanently remove the project record along with its phases,
+              milestones, tasks, site updates, and vendor assignments. Linked documents
+              will be preserved and unlinked.
+            </p>
+            <div className="mt-6 flex justify-end gap-3 border-t border-[#D8D6D0] pt-4">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="border border-[#D8D6D0] bg-white px-4 py-2 font-mono text-[10px] uppercase tracking-wider text-[#77736C] hover:border-[#171717] hover:text-[#171717] transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={async () => {
+                  setDeleting(true);
+                  try {
+                    await onDeleteProject(deleteTarget.id);
+                    setDeleteTarget(null);
+                  } finally {
+                    setDeleting(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 bg-[#9A5147] px-5 py-2 font-mono text-[10px] uppercase tracking-wider text-white hover:bg-[#7D3E35] disabled:opacity-50 transition-colors"
+              >
+                <Trash2 size={12} />
+                {deleting ? "Deleting..." : "Delete Project"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Governance Notice */}
       <div className="mt-12 border border-[#D8D6D0] bg-white p-5">
@@ -487,11 +581,17 @@ function SummaryCard({
 function ProjectRow({
   project,
   onOpen,
+  onEdit,
+  onDelete,
+  onManageVendors,
   onAdjustMilestone,
   onUpdateProgress,
 }: {
   project: AdminProjectRecord;
   onOpen: () => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
+  onManageVendors?: () => void;
   onAdjustMilestone?: (
     projectId: string,
     nextCompleted: number,
@@ -523,16 +623,23 @@ function ProjectRow({
   const [pctDraft, setPctDraft] = useState<string>(
     progress !== null ? String(progress) : "0"
   );
-  const [lastSyncedPct, setLastSyncedPct] = useState<number | null>(progress);
-  if (progress !== null && progress !== lastSyncedPct) {
-    setLastSyncedPct(progress);
-    setPctDraft(String(progress));
-  }
+  const [isDraggingSlider, setIsDraggingSlider] = useState(false);
+
+  useEffect(() => {
+    if (progress !== null && !isDraggingSlider) {
+      setPctDraft(String(progress));
+    }
+  }, [progress, isDraggingSlider]);
 
   const canEditProgress = Boolean(onUpdateProgress || onAdjustMilestone);
+  const parsedDraft = Number(pctDraft);
+  const displayProgress =
+    isDraggingSlider && Number.isFinite(parsedDraft)
+      ? Math.max(0, Math.min(100, Math.round(parsedDraft)))
+      : progress;
 
   const commitPercentage = async (rawPct: number) => {
-    if (!canEditProgress) return;
+    if (!canEditProgress || savingMilestone) return;
     const clamped = Math.max(0, Math.min(100, Math.round(rawPct)));
     setPctDraft(String(clamped));
     setSavingMilestone(true);
@@ -636,11 +743,11 @@ function ProjectRow({
       </div>
 
       {/* Milestone Progress */}
-      {progress !== null && (
+      {progress !== null && displayProgress !== null && (
         <div className="mt-7 border-t border-[#E5E2DC] pt-5">
           <div className="flex items-center justify-between gap-4">
             <p className="font-mono text-xs uppercase tracking-widest text-[#4F4B45]">
-              Milestone Completion ({progress}%)
+              Milestone Completion ({displayProgress}%)
             </p>
 
             <div className="flex items-center gap-2">
@@ -685,7 +792,7 @@ function ProjectRow({
                 </div>
               ) : (
                 <p className="min-w-[44px] text-center font-mono text-xs font-semibold text-[#171717]">
-                  {progress}%
+                  {displayProgress}%
                 </p>
               )}
 
@@ -706,14 +813,14 @@ function ProjectRow({
           <div
             className="mt-3 relative h-2.5 w-full overflow-hidden rounded-full bg-[#ECEAE5]"
             role="progressbar"
-            aria-valuenow={progress}
+            aria-valuenow={displayProgress}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-label="Project milestone completion"
           >
             <div
-              className="h-full bg-[#A58A64] transition-all duration-300"
-              style={{ width: `${progress}%` }}
+              className="h-full bg-[#A58A64] transition-all duration-150"
+              style={{ width: `${displayProgress}%` }}
             />
             {canEditProgress && (
               <input
@@ -721,9 +828,30 @@ function ProjectRow({
                 min={0}
                 max={100}
                 step={5}
-                value={progress}
+                value={displayProgress}
                 disabled={savingMilestone}
-                onChange={(e) => void commitPercentage(Number(e.target.value))}
+                onPointerDown={() => setIsDraggingSlider(true)}
+                onChange={(e) => {
+                  setIsDraggingSlider(true);
+                  setPctDraft(e.target.value);
+                }}
+                onPointerUp={(e) => {
+                  setIsDraggingSlider(false);
+                  const val = Number((e.target as HTMLInputElement).value);
+                  if (val !== progress) {
+                    void commitPercentage(val);
+                  }
+                }}
+                onPointerCancel={() => setIsDraggingSlider(false)}
+                onBlur={() => setIsDraggingSlider(false)}
+                onKeyUp={(e) => {
+                  if (e.key.startsWith("Arrow")) {
+                    const val = Number((e.target as HTMLInputElement).value);
+                    if (val !== progress) {
+                      void commitPercentage(val);
+                    }
+                  }
+                }}
                 aria-label="Adjust milestone completion percentage"
                 className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
               />
@@ -733,11 +861,46 @@ function ProjectRow({
       )}
 
       {/* Action */}
-      <div className="mt-6 flex justify-end border-t border-[#E5E2DC] pt-5">
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E2DC] pt-5">
+        <div className="flex flex-wrap items-center gap-2">
+          {onEdit && (
+            <button
+              type="button"
+              onClick={onEdit}
+              className="inline-flex items-center gap-1.5 border border-[#D8D6D0] bg-[#FAF9F6] px-3 py-1.5 font-mono text-[9px] uppercase tracking-widest text-[#171717] hover:border-[#A58A64] hover:text-[#987543] transition-colors cursor-pointer"
+            >
+              <Edit3 size={12} />
+              Edit Project
+            </button>
+          )}
+
+          {onManageVendors && (
+            <button
+              type="button"
+              onClick={onManageVendors}
+              className="inline-flex items-center gap-1.5 border border-[#D8D6D0] bg-[#FAF9F6] px-3 py-1.5 font-mono text-[9px] uppercase tracking-widest text-[#171717] hover:border-[#A58A64] hover:text-[#987543] transition-colors cursor-pointer"
+            >
+              <UserPlus size={12} />
+              Assign / Edit Vendor
+            </button>
+          )}
+
+          {onDelete && (
+            <button
+              type="button"
+              onClick={onDelete}
+              className="inline-flex items-center gap-1.5 border border-[#E3C9C5] bg-[#FAF3F1] px-3 py-1.5 font-mono text-[9px] uppercase tracking-widest text-[#9A5147] hover:bg-[#9A5147] hover:text-white transition-colors cursor-pointer"
+            >
+              <Trash2 size={12} />
+              Delete
+            </button>
+          )}
+        </div>
+
         <button
           type="button"
           onClick={onOpen}
-          className="inline-flex items-center gap-2 text-[9px] uppercase tracking-widest text-[#987543] hover:text-[#171717]"
+          className="inline-flex items-center gap-2 text-[9px] uppercase tracking-widest text-[#987543] hover:text-[#171717] cursor-pointer"
         >
           Open Project Record
           <ArrowUpRight size={14} />

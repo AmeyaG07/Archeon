@@ -146,8 +146,20 @@ public class WhatsAppAutomationService {
             List<BillApprovalEntity> clientBills,
             int reminderIntervalDays,
             String status) {
+        return buildClientReminderPayload(clientKey, clientBills, reminderIntervalDays, status, null);
+    }
+
+    private Map<String, Object> buildClientReminderPayload(
+            String clientKey,
+            List<BillApprovalEntity> clientBills,
+            int reminderIntervalDays,
+            String status,
+            String customTemplate) {
         ClientEntity client = resolveClient(clientKey);
         String clientName = client != null ? client.getFullName() : "Client";
+        String organization = client != null && client.getOrganization() != null && !client.getOrganization().isBlank()
+                ? client.getOrganization()
+                : clientName;
         String rawPhone = client != null && client.getPhone() != null ? client.getPhone() : "+919876543210";
         String phone = rawPhone.replaceAll("[^0-9+]", "");
         if (!phone.startsWith("+") && phone.length() == 10) {
@@ -165,15 +177,19 @@ public class WhatsAppAutomationService {
         }
 
         String cleanBaseUrl = portalBaseUrl != null ? portalBaseUrl.replaceAll("/+$", "") : "http://localhost:3000";
-        String message = String.format(
-                "Studio ArcheOn · %d-Day Payment Reminder\n\nNamaste %s,\nThis is an automated reminder that %d pending vendor bill(s) totaling ₹%,.2f are awaiting payment.\n\nPending Bills: %s\n\nPlease review and settle in the Client Portal: %s/client/invoices\n\n— MB's ArcheOn Design Studio",
-                reminderIntervalDays,
-                clientName,
-                clientBills.size(),
-                totalOutstanding,
-                String.join(", ", billRefs),
-                cleanBaseUrl
-        );
+        String portalLink = cleanBaseUrl + "/client/invoices";
+        String billsSummary = String.join(", ", billRefs);
+        String message = (customTemplate != null && !customTemplate.isBlank())
+                ? renderTemplate(customTemplate, clientName, organization, clientBills.size(), totalOutstanding, billsSummary, portalLink, reminderIntervalDays)
+                : String.format(
+                        "Studio ArcheOn · %d-Day Payment Reminder\n\nNamaste %s,\nThis is an automated reminder that %d pending vendor bill(s) totaling ₹%,.2f are awaiting payment.\n\nPending Bills: %s\n\nPlease review and settle in the Client Portal: %s\n\n— MB's ArcheOn Design Studio",
+                        reminderIntervalDays,
+                        clientName,
+                        clientBills.size(),
+                        totalOutstanding,
+                        billsSummary,
+                        portalLink
+                );
         String waLink = "https://wa.me/" + phone.replace("+", "") + "?text=" + URLEncoder.encode(message, StandardCharsets.UTF_8);
 
         Map<String, Object> item = new LinkedHashMap<>();
@@ -188,12 +204,44 @@ public class WhatsAppAutomationService {
         return item;
     }
 
+    public static String renderTemplate(
+            String template,
+            String clientName,
+            String organization,
+            int billCount,
+            BigDecimal totalOutstanding,
+            String billsSummary,
+            String portalLink,
+            int days) {
+        String safeName = clientName != null && !clientName.isBlank() ? clientName : "Client";
+        String safeOrg = organization != null && !organization.isBlank() ? organization : safeName;
+        BigDecimal safeAmount = totalOutstanding != null ? totalOutstanding : BigDecimal.ZERO;
+        String formattedAmount = String.format("₹%,.2f", safeAmount);
+        String safeBills = billsSummary != null && !billsSummary.isBlank() ? billsSummary : "Pending Studio Vouchers";
+        String safeLink = portalLink != null ? portalLink : "http://localhost:3000/client/invoices";
+
+        return template
+                .replace("{{name}}", safeName)
+                .replace("{{clientName}}", safeName)
+                .replace("{{organization}}", safeOrg)
+                .replace("{{billCount}}", String.valueOf(billCount))
+                .replace("{{amount}}", formattedAmount)
+                .replace("{{bills}}", safeBills)
+                .replace("{{link}}", safeLink)
+                .replace("{{days}}", String.valueOf(days));
+    }
+
     /**
      * Scans all unpaid vendor bills and dispatches an automated WhatsApp payment reminder
      * to each client every N days (default: 3 days, configurable in AutomationSettingsEntity).
      */
     @Transactional
     public Map<String, Object> runThreeDayPendingBillReminders(boolean forceAllPending) {
+        return runThreeDayPendingBillReminders(forceAllPending, null);
+    }
+
+    @Transactional
+    public Map<String, Object> runThreeDayPendingBillReminders(boolean forceAllPending, String customTemplate) {
         AutomationSettingsEntity settings = automationSettingsRepository != null
                 ? automationSettingsRepository.findFirstByOrderByIdAsc().orElse(null)
                 : null;
@@ -227,7 +275,7 @@ public class WhatsAppAutomationService {
         for (Map.Entry<String, List<BillApprovalEntity>> entry : dueBillsByClient.entrySet()) {
             String clientKey = entry.getKey();
             List<BillApprovalEntity> clientBills = entry.getValue();
-            Map<String, Object> item = buildClientReminderPayload(clientKey, clientBills, reminderIntervalDays, "REMINDER_DISPATCHED");
+            Map<String, Object> item = buildClientReminderPayload(clientKey, clientBills, reminderIntervalDays, "REMINDER_DISPATCHED", customTemplate);
             String phone = String.valueOf(item.get("phone"));
             String clientName = String.valueOf(item.get("clientName"));
             BigDecimal totalOutstanding = (BigDecimal) item.get("totalOutstanding");

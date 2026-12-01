@@ -45,6 +45,9 @@ public class BillingExpenseService {
     @Autowired
     private WhatsAppAutomationService whatsAppService;
 
+    @org.springframework.beans.factory.annotation.Value("${app.portal.base-url:http://localhost:3000}")
+    private String portalBaseUrl;
+
     // ==========================================
     // DTOs
     // ==========================================
@@ -672,6 +675,11 @@ public class BillingExpenseService {
 
     @Transactional
     public List<Map<String, Object>> notifyClientsAboutBillsWhatsApp(String targetClientId, Authentication auth) {
+        return notifyClientsAboutBillsWhatsApp(targetClientId, null, auth);
+    }
+
+    @Transactional
+    public List<Map<String, Object>> notifyClientsAboutBillsWhatsApp(String targetClientId, String customTemplate, Authentication auth) {
         if (auth == null || !auth.isAuthenticated()) {
             throw new AccessDeniedException("Authentication required");
         }
@@ -727,14 +735,31 @@ public class BillingExpenseService {
                 phone = "+91" + phone;
             }
 
-            String msg = String.format(
-                    "Studio ArcheOn · Billing Update for %s\n\nDear %s,\nYour project account has %d bill(s) on record with a total outstanding balance of ₹%,.2f.\n\nBills: %s\n\nPlease review your itemized tax vouchers and records in the Client Portal: http://localhost:3000/client/invoices\n\n— MB's ArcheOn Design Studio",
-                    client.getOrganization() != null ? client.getOrganization() : client.getFullName(),
-                    client.getFullName(),
-                    clientBills.size(),
-                    totalOutstanding,
-                    String.join(", ", billSummaries)
-            );
+            String cleanBaseUrl = portalBaseUrl != null ? portalBaseUrl.replaceAll("/+$", "") : "http://localhost:3000";
+            String portalLink = cleanBaseUrl + "/client/invoices";
+            String organization = client.getOrganization() != null ? client.getOrganization() : client.getFullName();
+            String billsSummary = String.join(", ", billSummaries);
+
+            String msg = (customTemplate != null && !customTemplate.isBlank())
+                    ? WhatsAppAutomationService.renderTemplate(
+                            customTemplate,
+                            client.getFullName(),
+                            organization,
+                            clientBills.size(),
+                            totalOutstanding,
+                            billsSummary,
+                            portalLink,
+                            3
+                    )
+                    : String.format(
+                            "Studio ArcheOn · Billing Update for %s\n\nDear %s,\nYour project account has %d bill(s) on record with a total outstanding balance of ₹%,.2f.\n\nBills: %s\n\nPlease review your itemized tax vouchers and records in the Client Portal: %s\n\n— MB's ArcheOn Design Studio",
+                            organization,
+                            client.getFullName(),
+                            clientBills.size(),
+                            totalOutstanding,
+                            billsSummary,
+                            portalLink
+                    );
 
             String encodedMsg = java.net.URLEncoder.encode(msg, java.nio.charset.StandardCharsets.UTF_8);
             String waLink = "https://wa.me/" + phone.replace("+", "") + "?text=" + encodedMsg;

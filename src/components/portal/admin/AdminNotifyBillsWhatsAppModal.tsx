@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { X, MessageSquare, Send, ExternalLink, CheckCircle2, AlertCircle, Receipt, Clock3, Copy, Check } from "lucide-react";
+import React, { useState, useEffect, useRef } from "react";
+import { X, MessageSquare, Send, ExternalLink, CheckCircle2, AlertCircle, Receipt, Clock3, Copy, Check, Save, RotateCcw, Eye } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 
 interface ClientOption {
@@ -18,6 +18,27 @@ interface AdminNotifyBillsWhatsAppModalProps {
   selectedClientId?: string;
 }
 
+const DEFAULT_WHATSAPP_BILL_TEMPLATE = `Studio ArcheOn · Billing Update for {{organization}}
+
+Dear {{name}},
+Your project account has {{billCount}} pending bill(s) on record with a total outstanding balance of {{amount}}.
+
+Bills: {{bills}}
+
+Review and approve vouchers in your portal:
+{{link}}
+
+— MB's ArcheOn Design Studio (Ar. Mandar Bhalekar)`;
+
+const TEMPLATE_VARIABLES = [
+  { token: "{{name}}", label: "Client Name" },
+  { token: "{{organization}}", label: "Organization" },
+  { token: "{{billCount}}", label: "Bill Count" },
+  { token: "{{amount}}", label: "Outstanding Amount" },
+  { token: "{{bills}}", label: "Bills List" },
+  { token: "{{link}}", label: "Portal Link" },
+];
+
 export function AdminNotifyBillsWhatsAppModal({
   isOpen,
   onClose,
@@ -25,12 +46,15 @@ export function AdminNotifyBillsWhatsAppModal({
   selectedClientId,
 }: AdminNotifyBillsWhatsAppModalProps) {
   const [clientId, setClientId] = useState<string>(selectedClientId || "all");
-  const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [showLivePreview, setShowLivePreview] = useState(false);
+  const [templateText, setTemplateText] = useState<string>(DEFAULT_WHATSAPP_BILL_TEMPLATE);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [dispatchedItems, setDispatchedItems] = useState<any[]>([]);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -38,19 +62,85 @@ export function AdminNotifyBillsWhatsAppModal({
       setSuccessMessage(null);
       setDispatchedItems([]);
       setClientId(selectedClientId || "all");
+
+      // Load saved custom bill template from backend automation settings if customized
+      apiFetch("/api/settings/automation")
+        .then((res) => res.json())
+        .then((data) => {
+          const saved = typeof data?.newBillTemplate === "string" ? data.newBillTemplate.trim() : "";
+          const legacyDefaultPrefix = "Hello {{name}}, A new contractor bill";
+          if (saved && !saved.startsWith(legacyDefaultPrefix)) {
+            setTemplateText(saved);
+          }
+        })
+        .catch(() => {
+          // Keep default template silently if settings fetch is unavailable
+        });
     }
   }, [isOpen, selectedClientId]);
 
   if (!isOpen) return null;
 
   const activeClient = clientsList.find((c) => c.id === clientId);
+  const portalUrl =
+    typeof window !== "undefined" ? `${window.location.origin}/client/invoices` : "http://localhost:3000/client/invoices";
+
+  const renderedPreviewText = templateText
+    .replaceAll("{{name}}", activeClient ? activeClient.fullName : "Client")
+    .replaceAll("{{clientName}}", activeClient ? activeClient.fullName : "Client")
+    .replaceAll("{{organization}}", activeClient ? activeClient.fullName : "Client Organization")
+    .replaceAll("{{billCount}}", "1")
+    .replaceAll("{{amount}}", "₹1,20,000.00")
+    .replaceAll("{{bills}}", "VND-INV-102 (₹1,20,000)")
+    .replaceAll("{{link}}", portalUrl)
+    .replaceAll("{{days}}", "3");
+
+  const handleInsertVariable = (token: string) => {
+    const el = textareaRef.current;
+    if (!el) {
+      setTemplateText((prev) => `${prev}${prev.endsWith(" ") || prev.endsWith("\n") ? "" : " "}${token}`);
+      return;
+    }
+    const start = el.selectionStart ?? templateText.length;
+    const end = el.selectionEnd ?? templateText.length;
+    const updated = templateText.slice(0, start) + token + templateText.slice(end);
+    setTemplateText(updated);
+    setTimeout(() => {
+      el.focus();
+      const cursor = start + token.length;
+      el.setSelectionRange(cursor, cursor);
+    }, 0);
+  };
+
+  const handleSaveDefaultTemplate = async () => {
+    setSavingTemplate(true);
+    setError(null);
+    setSuccessMessage(null);
+    try {
+      const res = await apiFetch("/api/settings/automation", {
+        method: "PUT",
+        body: { newBillTemplate: templateText },
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err?.error || err?.message || "Failed to save default template.");
+      }
+      setSuccessMessage("Default WhatsApp billing template saved.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save default template.");
+    } finally {
+      setSavingTemplate(false);
+    }
+  };
 
   const handleSendBroadcast = async () => {
     setSubmitting(true);
     setError(null);
     setSuccessMessage(null);
     try {
-      const payload: Record<string, any> = {};
+      const payload: Record<string, any> = {
+        customTemplate: templateText,
+      };
       if (clientId && clientId !== "all") {
         payload.clientId = clientId;
       }
@@ -85,6 +175,7 @@ export function AdminNotifyBillsWhatsAppModal({
     try {
       const res = await apiFetch(`/api/billing/reminders/run-3day?force=${force}`, {
         method: "POST",
+        body: { customTemplate: templateText },
       });
       const data = await res.json();
       const dispatches = Array.isArray(data?.dispatches) ? data.dispatches : [];
@@ -185,31 +276,74 @@ export function AdminNotifyBillsWhatsAppModal({
             </select>
           </div>
 
-          {/* Message Preview Box */}
-          <div className="rounded-sm border border-[#25D366]/30 bg-[#F4FBF6] p-4 text-xs">
-            <div className="flex items-center justify-between mb-2">
+          {/* Editable WhatsApp Message Template Box */}
+          <div className="rounded-sm border border-[#25D366]/30 bg-[#F4FBF6] p-4 text-xs space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-mono text-[9.5px] uppercase tracking-wider text-[#128C7E] font-semibold flex items-center gap-1.5">
                 <Receipt size={13} />
-                Automated WhatsApp Template Preview
+                Automated WhatsApp Template (Editable)
               </span>
-              <span className="font-mono text-[9px] text-[#55514A]">Studio Official Channel</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowLivePreview((v) => !v)}
+                  className="inline-flex items-center gap-1 px-2 py-1 border border-[#D8D6D0] bg-white text-[#55514A] hover:text-[#171717] rounded font-mono text-[9px] uppercase tracking-wider cursor-pointer"
+                >
+                  <Eye size={11} />
+                  {showLivePreview ? "Hide Preview" : "Preview"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTemplateText(DEFAULT_WHATSAPP_BILL_TEMPLATE)}
+                  className="inline-flex items-center gap-1 px-2 py-1 border border-[#D8D6D0] bg-white text-[#55514A] hover:text-[#171717] rounded font-mono text-[9px] uppercase tracking-wider cursor-pointer"
+                >
+                  <RotateCcw size={11} />
+                  Reset
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveDefaultTemplate}
+                  disabled={savingTemplate}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 border border-[#128C7E] bg-white text-[#128C7E] hover:bg-[#E8F8EE] rounded font-mono text-[9px] uppercase tracking-wider disabled:opacity-50 cursor-pointer"
+                >
+                  <Save size={11} />
+                  {savingTemplate ? "Saving..." : "Save Default"}
+                </button>
+              </div>
             </div>
-            <div className="bg-white p-3 border border-[#E0EFE6] rounded font-sans text-[#23211E] space-y-2 text-[11.5px] leading-relaxed shadow-2xs">
-              <p className="font-medium">
-                Studio ArcheOn · Billing Update for {activeClient ? activeClient.fullName : "Client Organization"}
-              </p>
-              <p className="text-[#55514A]">
-                Dear {activeClient ? activeClient.fullName : "Client"},
-                <br />
-                Your project account has pending bills on record. Itemized contractor vouchers, measurements, and tax invoices are ready for your review and settlement approval.
-              </p>
-              <p className="font-mono text-[10.5px] text-[#128C7E] bg-[#F7FCF9] p-2 border border-[#E0EFE6] rounded">
-                Review and approve vouchers in your portal:
-                <br />
-                <strong>http://localhost:3000/client/invoices</strong>
-              </p>
-              <p className="text-[10.5px] text-[#88857E] italic">— MB&apos;s ArcheOn Design Studio (Ar. Mandar Bhalekar)</p>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-mono text-[9px] text-[#55514A] mr-1">Insert field:</span>
+              {TEMPLATE_VARIABLES.map((v) => (
+                <button
+                  key={v.token}
+                  type="button"
+                  onClick={() => handleInsertVariable(v.token)}
+                  title={`Insert ${v.label}`}
+                  className="px-1.5 py-0.5 bg-white border border-[#25D366]/40 text-[#128C7E] hover:bg-[#E8F8EE] rounded font-mono text-[9.5px] transition-colors cursor-pointer"
+                >
+                  {v.token}
+                </button>
+              ))}
             </div>
+
+            <textarea
+              ref={textareaRef}
+              value={templateText}
+              onChange={(e) => setTemplateText(e.target.value)}
+              rows={8}
+              aria-label="Editable WhatsApp message template"
+              className="w-full bg-white p-3 border border-[#E0EFE6] focus:border-[#128C7E] focus:outline-none rounded font-sans text-[#23211E] text-[11.5px] leading-relaxed shadow-2xs resize-y"
+            />
+
+            {showLivePreview && (
+              <div className="bg-white p-3 border border-dashed border-[#25D366]/50 rounded font-sans text-[#55514A] text-[11px] leading-relaxed whitespace-pre-wrap">
+                <p className="font-mono text-[9px] uppercase tracking-wider text-[#128C7E] mb-1 font-semibold">
+                  Rendered Preview ({activeClient ? activeClient.fullName : "Sample Client"}):
+                </p>
+                {renderedPreviewText}
+              </div>
+            )}
           </div>
 
           {/* Dispatched Results / Direct Web Links */}

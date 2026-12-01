@@ -44,6 +44,8 @@ public class OperationalProjectDto {
         private String name;
         private String description;
         private String projectType;
+        private UUID clientId;
+        private String status;
         private String projectManagerUsername;
         private String siteAddress;
         private BigDecimal contractValue;
@@ -113,6 +115,7 @@ public class OperationalProjectDto {
         private String clientReference;
         private String clientName;
         private String projectManagerUsername;
+        private String siteAddress;
         private String status;
         private Integer progressPercentage;
         private LocalDate startDate;
@@ -134,6 +137,18 @@ public class OperationalProjectDto {
         private UUID vendorId;
         private String scopeOfWork;
         private BigDecimal contractAmount;
+        private String notes;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class UpdateVendorAssignmentRequest {
+        private UUID vendorId;
+        private String scopeOfWork;
+        private BigDecimal contractAmount;
+        private String status; // ACTIVE, COMPLETED, TERMINATED
         private String notes;
     }
 

@@ -9,7 +9,10 @@ import {
   type AdminProjectCategory,
 } from "@/components/portal/admin/AdminProjectManagement";
 import { AdminCreateProjectModal } from "@/components/portal/admin/AdminCreateProjectModal";
+import { AdminEditProjectModal } from "@/components/portal/admin/AdminEditProjectModal";
+import { AdminAssignVendorModal } from "@/components/portal/admin/AdminAssignVendorModal";
 import { apiFetch } from "@/lib/api";
+import { emitToast } from "@/providers/ToastProvider";
 import { useAuth } from "@/providers/AuthProvider";
 
 export default function AdminProjectsPage() {
@@ -20,6 +23,8 @@ export default function AdminProjectsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
+  const [vendorProject, setVendorProject] = useState<{ id: string; name: string } | null>(null);
 
   const loadProjects = useCallback(async () => {
     setLoading(true);
@@ -58,7 +63,7 @@ export default function AdminProjectsPage() {
           startDate: p.startDate,
           expectedCompletion: p.expectedCompletionDate,
           lastVisitDate: p.lastVisitDate,
-          lastUpdated: new Date().toISOString(),
+          lastUpdated: p.updatedAt || p.createdAt || p.startDate || new Date().toISOString(),
           progressPercentage: p.progressPercentage ?? 0,
           milestoneSummary: {
             completed: Math.round(((p.progressPercentage ?? 0) / 100) * 5),
@@ -89,12 +94,10 @@ export default function AdminProjectsPage() {
     nextPercentage: number
   ) => {
     const progressPercentage = Math.max(0, Math.min(100, Math.round(nextPercentage)));
-    await apiFetch(`/api/operational-projects/${projectId}`, {
-      method: "PUT",
-      body: JSON.stringify({ progressPercentage }),
-    });
-    setProjects((prev) =>
-      prev.map((proj) =>
+    let previousSnapshot: AdminProjectRecord[] = [];
+    setProjects((prev) => {
+      previousSnapshot = prev;
+      return prev.map((proj) =>
         proj.id === projectId
           ? {
               ...proj,
@@ -103,11 +106,33 @@ export default function AdminProjectsPage() {
                 completed: Math.round((progressPercentage / 100) * 5),
                 total: 5,
               },
-              lastUpdated: new Date().toISOString(),
             }
           : proj
-      )
-    );
+      );
+    });
+
+    try {
+      const res = await apiFetch(`/api/operational-projects/${projectId}`, {
+        method: "PUT",
+        body: JSON.stringify({ progressPercentage }),
+      });
+      if (!res.ok) {
+        throw new Error("Failed to save milestone completion");
+      }
+      setProjects((prev) =>
+        prev.map((proj) =>
+          proj.id === projectId
+            ? {
+                ...proj,
+                lastUpdated: new Date().toISOString(),
+              }
+            : proj
+        )
+      );
+    } catch (err) {
+      setProjects(previousSnapshot);
+      setError(err instanceof Error ? err.message : "Failed to update milestone completion");
+    }
   };
 
   const handleAdjustMilestone = async (
@@ -117,21 +142,61 @@ export default function AdminProjectsPage() {
   ) => {
     const clamped = Math.max(0, Math.min(total, nextCompleted));
     const progressPercentage = Math.round((clamped / total) * 100);
-    await apiFetch(`/api/operational-projects/${projectId}`, {
-      method: "PUT",
-      body: JSON.stringify({ progressPercentage }),
-    });
-    setProjects((prev) =>
-      prev.map((proj) =>
+    let previousSnapshot: AdminProjectRecord[] = [];
+    setProjects((prev) => {
+      previousSnapshot = prev;
+      return prev.map((proj) =>
         proj.id === projectId
           ? {
               ...proj,
+              progressPercentage,
               milestoneSummary: { completed: clamped, total },
-              lastUpdated: new Date().toISOString(),
             }
           : proj
-      )
-    );
+      );
+    });
+
+    try {
+      const res = await apiFetch(`/api/operational-projects/${projectId}`, {
+        method: "PUT",
+        body: JSON.stringify({ progressPercentage }),
+      });
+      if (!res.ok) {
+        throw new Error("Failed to save milestone completion");
+      }
+      setProjects((prev) =>
+        prev.map((proj) =>
+          proj.id === projectId
+            ? {
+                ...proj,
+                lastUpdated: new Date().toISOString(),
+              }
+            : proj
+        )
+      );
+    } catch (err) {
+      setProjects(previousSnapshot);
+      setError(err instanceof Error ? err.message : "Failed to update milestone completion");
+    }
+  };
+
+  const handleDeleteProject = async (projectId: string) => {
+    setError(null);
+    try {
+      const res = await apiFetch(`/api/operational-projects/${projectId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || `Failed to delete project (HTTP ${res.status})`);
+      }
+      emitToast("Project record permanently deleted.", "success");
+      await loadProjects();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to delete project";
+      setError(msg);
+      emitToast(msg, "error");
+    }
   };
 
   return (
@@ -142,6 +207,9 @@ export default function AdminProjectsPage() {
         error={error ?? undefined}
         onRefresh={loadProjects}
         onCreateProject={() => setShowCreateModal(true)}
+        onEditProject={(projId) => setEditingProjectId(projId)}
+        onDeleteProject={handleDeleteProject}
+        onManageVendors={(projId, projName) => setVendorProject({ id: projId, name: projName })}
         onOpenProject={(projId) => router.push(`/admin/projects/${projId}`)}
         onAdjustMilestone={handleAdjustMilestone}
         onUpdateProgress={handleUpdateProgress}
@@ -152,6 +220,26 @@ export default function AdminProjectsPage() {
         onClose={() => setShowCreateModal(false)}
         onProjectCreated={loadProjects}
       />
+
+      <AdminEditProjectModal
+        projectId={editingProjectId}
+        isOpen={Boolean(editingProjectId)}
+        onClose={() => setEditingProjectId(null)}
+        onProjectUpdated={() => {
+          emitToast("Project details updated.", "success");
+          void loadProjects();
+        }}
+      />
+
+      {vendorProject && (
+        <AdminAssignVendorModal
+          projectId={vendorProject.id}
+          projectName={vendorProject.name}
+          isOpen={Boolean(vendorProject)}
+          onClose={() => setVendorProject(null)}
+          onVendorAssigned={loadProjects}
+        />
+      )}
     </div>
   );
 }

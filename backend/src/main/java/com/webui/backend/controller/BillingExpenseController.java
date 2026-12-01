@@ -175,7 +175,8 @@ public class BillingExpenseController {
     ) {
         try {
             String clientId = req != null && req.get("clientId") != null ? req.get("clientId").toString() : null;
-            return ResponseEntity.ok(billingExpenseService.notifyClientsAboutBillsWhatsApp(clientId, auth));
+            String customTemplate = req != null && req.get("customTemplate") != null ? req.get("customTemplate").toString() : null;
+            return ResponseEntity.ok(billingExpenseService.notifyClientsAboutBillsWhatsApp(clientId, customTemplate, auth));
         } catch (AccessDeniedException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
@@ -204,6 +205,7 @@ public class BillingExpenseController {
     @PostMapping("/reminders/run-3day")
     public ResponseEntity<?> runThreeDayWhatsAppReminders(
             @RequestParam(defaultValue = "false") boolean force,
+            @RequestBody(required = false) Map<String, Object> req,
             Authentication auth
     ) {
         if (auth == null || !auth.isAuthenticated()) {
@@ -217,6 +219,7 @@ public class BillingExpenseController {
         if (whatsAppAutomationService == null) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("error", "WhatsApp automation service is unavailable"));
         }
-        return ResponseEntity.ok(whatsAppAutomationService.runThreeDayPendingBillReminders(force));
+        String customTemplate = req != null && req.get("customTemplate") != null ? req.get("customTemplate").toString() : null;
+        return ResponseEntity.ok(whatsAppAutomationService.runThreeDayPendingBillReminders(force, customTemplate));
     }
 }

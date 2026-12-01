@@ -764,4 +764,73 @@ public class OperationalProjectServiceAndSecurityTest {
                 projectService.updateMilestone(proj.getId(), zeroMs.getId(),
                         UpdateMilestoneRequest.builder().billedPercentage(150).build(), authStaff));
     }
+
+    @Test
+    public void testEditDeleteProjectAndEditRemoveVendorAssignment() {
+        OperationalProjectResponse proj = projectService.createProject(CreateOperationalProjectRequest.builder()
+                .name("Original Pavilion")
+                .projectType("RESIDENTIAL_ARCHITECTURE")
+                .clientId(testClientA.getId())
+                .siteAddress("Plot 10, Nagpur")
+                .contractValue(new BigDecimal("1000000"))
+                .budgetAllocated(new BigDecimal("800000"))
+                .build(), authAdmin);
+
+        // Assign vendor A
+        VendorAssignmentResponse assigned = projectService.assignVendor(proj.getId(), AssignVendorRequest.builder()
+                .vendorId(testVendorA.getId())
+                .scopeOfWork("Timber Carpentry")
+                .contractAmount(new BigDecimal("250000"))
+                .notes("Initial brief")
+                .build(), authAdmin);
+        assertEquals("Timber Carpentry", assigned.getScopeOfWork());
+        assertEquals(0, new BigDecimal("250000").compareTo(assigned.getContractAmount()));
+
+        // Update project details including clientId, status, siteAddress
+        OperationalProjectResponse updatedProj = projectService.updateProject(proj.getId(), UpdateOperationalProjectRequest.builder()
+                .name("Renamed Pavilion Estate")
+                .clientId(testClientB.getId())
+                .status("IN_PROGRESS")
+                .siteAddress("Plot 25, Civil Lines, Nagpur")
+                .contractValue(new BigDecimal("1250000"))
+                .build(), authAdmin);
+        assertEquals("Renamed Pavilion Estate", updatedProj.getName());
+        assertEquals(testClientB.getId(), updatedProj.getClientId());
+        assertEquals("IN_PROGRESS", updatedProj.getStatus());
+        assertEquals("Plot 25, Civil Lines, Nagpur", updatedProj.getSiteAddress());
+
+        // Edit assigned vendor (scope, amount, status, notes, and swap to vendor B)
+        VendorAssignmentResponse updatedAssignment = projectService.updateVendorAssignment(
+                proj.getId(),
+                testVendorA.getId(),
+                UpdateVendorAssignmentRequest.builder()
+                        .vendorId(testVendorB.getId())
+                        .scopeOfWork("Structural & Civil Execution")
+                        .contractAmount(new BigDecimal("420000"))
+                        .status("COMPLETED")
+                        .notes("Revised scope & contractor")
+                        .build(),
+                authAdmin);
+        assertEquals(testVendorB.getId(), updatedAssignment.getVendorId());
+        assertEquals("Structural & Civil Execution", updatedAssignment.getScopeOfWork());
+        assertEquals("COMPLETED", updatedAssignment.getStatus());
+        assertNotNull(updatedAssignment.getCompletedAt());
+        assertEquals(0, new BigDecimal("420000").compareTo(updatedAssignment.getContractAmount()));
+
+        // Client / vendor cannot delete project or modify vendor assignment
+        assertThrows(AccessDeniedException.class, () ->
+                projectService.updateVendorAssignment(proj.getId(), testVendorB.getId(),
+                        UpdateVendorAssignmentRequest.builder().scopeOfWork("Hacked").build(), authClientB));
+        assertThrows(AccessDeniedException.class, () ->
+                projectService.deleteProject(proj.getId(), authClientB));
+
+        // Remove vendor assignment
+        projectService.removeVendorAssignment(proj.getId(), testVendorB.getId(), authAdmin);
+        assertTrue(projectService.listProjectVendors(proj.getId(), authAdmin).isEmpty());
+
+        // Delete project cleanly (with child entities)
+        projectService.createPhase(proj.getId(), CreatePhaseRequest.builder().name("Phase 1").sequenceOrder(1).build(), authAdmin);
+        projectService.deleteProject(proj.getId(), authAdmin);
+        assertFalse(projectRepository.existsById(proj.getId()));
+    }
 }

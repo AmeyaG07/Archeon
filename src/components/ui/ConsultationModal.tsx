@@ -184,7 +184,7 @@ export function ConsultationModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 16 }}
             transition={{ type: "spring", stiffness: 320, damping: 30 }}
-            className="relative w-full max-w-2xl max-h-[92dvh] overflow-y-auto rounded-3xl border border-[#D8D6D0] bg-white p-5 sm:p-7 md:p-8 shadow-[0_24px_70px_rgba(0,0,0,0.22)] text-[#111111] [scrollbar-width:thin] [scrollbar-color:#d8d6d0_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-stone-300 [&::-webkit-scrollbar-thumb]:rounded-full"
+            className="relative w-full max-w-2xl max-h-[92dvh] overflow-y-auto rounded-3xl border border-[#D8D6D0] bg-white p-5 sm:p-7 md:p-8 shadow-[0_24px_70px_rgba(0,0,0,0.22)] text-[#111111] [&::-webkit-scrollbar]:w-3 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-track]:my-4 [&::-webkit-scrollbar-thumb]:bg-stone-300 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:border-[3.5px] [&::-webkit-scrollbar-thumb]:border-transparent [&::-webkit-scrollbar-thumb]:bg-clip-content"
           >
             {/* Clean Modal Header */}
             <div className="mb-5 pb-4 border-b border-[#E5E3DD] flex items-start justify-between gap-4">
