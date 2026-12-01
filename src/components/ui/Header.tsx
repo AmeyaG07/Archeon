@@ -201,7 +201,7 @@ export function Header({
               <div className="hidden flex-col border-l border-[#B68A4A]/30 pl-2.5 xl:flex">
 
                 <span className="block font-serif font-semibold uppercase tracking-[-0.01em] text-[1.08em] leading-[0.95] bg-gradient-to-b from-[#EAD5B0] via-[#D4B480] to-[#B6925C] bg-clip-text text-transparent">
-                  Fine To Finesse.
+                  Fine To Finesse
                 </span>
 
               </div>

@@ -686,26 +686,26 @@ export function SiteFooter({
                             s.name === "Instagram"
                               ? studioProfile.instagramUrl
                               : s.name === "Facebook"
-                              ? studioProfile.facebookUrl
-                              : studioProfile.linkedinUrl;
+                                ? studioProfile.facebookUrl
+                                : studioProfile.linkedinUrl;
                           return { ...s, href: href?.trim() || "" };
                         })
                         .filter((s) => s.href.length > 0)
                         .map((s) => (
-                        <a
-                          key={s.name}
-                          href={s.href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={s.name}
-                          title={s.name}
-                          className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#141414] hover:bg-[#1E1E1E] border border-white/10 hover:border-[#C6A779]/60 text-white/70 hover:text-[#C6A779] flex items-center justify-center transition-all shadow-sm group"
-                        >
-                          <span className="transition-transform duration-200 group-hover:scale-110">
-                            {s.icon}
-                          </span>
-                        </a>
-                      ))}
+                          <a
+                            key={s.name}
+                            href={s.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={s.name}
+                            title={s.name}
+                            className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#141414] hover:bg-[#1E1E1E] border border-white/10 hover:border-[#C6A779]/60 text-white/70 hover:text-[#C6A779] flex items-center justify-center transition-all shadow-sm group"
+                          >
+                            <span className="transition-transform duration-200 group-hover:scale-110">
+                              {s.icon}
+                            </span>
+                          </a>
+                        ))}
                     </div>
                   </div>
                 </AgenticRow>
@@ -745,7 +745,7 @@ export function SiteFooter({
                   rel="noopener noreferrer"
                   className="hover:text-[#C5A36D] transition-colors"
                 >
-                  WEBSITE POWERED BY VIGILANT FORENSICS RESEARCH AND ANALYTICS
+                  WEBSITE POWERED BY VFRA
                 </a>
               </p>
               <p className="text-center sm:text-left text-[9.5px]">
