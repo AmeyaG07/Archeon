@@ -196,7 +196,8 @@ public class SecurityConfig {
                         // A. Specific Cash Register Rules (Internal Only for GET /cash/**, Scoped for my-settlements)
                         .requestMatchers(HttpMethod.GET, "/api/finance/cash/my-settlements").hasAnyRole("ADMIN", "VENDOR", "CLIENT", "STAFF")
                         .requestMatchers(HttpMethod.GET, "/api/finance/cash/**").hasAnyRole("ADMIN", "FINANCE_MANAGER", "STAFF", "SITE_SUPERVISOR")
-                        .requestMatchers(HttpMethod.POST, "/api/finance/cash/initiate").hasAnyRole("ADMIN", "SITE_SUPERVISOR", "STAFF")
+                        .requestMatchers(HttpMethod.POST, "/api/finance/cash/initiate").hasAnyRole("ADMIN", "VENDOR", "SITE_SUPERVISOR", "STAFF")
+                        .requestMatchers(HttpMethod.PUT, "/api/finance/cash/*").hasAnyRole("ADMIN", "VENDOR", "SITE_SUPERVISOR", "STAFF")
                         .requestMatchers(HttpMethod.POST, "/api/finance/cash/*/respond").hasAnyRole("ADMIN", "VENDOR", "CLIENT")
                         .requestMatchers(HttpMethod.POST, "/api/finance/cash/*/approve").hasAnyRole("ADMIN", "FINANCE_MANAGER")
 

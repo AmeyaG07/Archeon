@@ -167,14 +167,21 @@ public class BillingExpenseService {
                 project = clientProjects.get(0);
             }
         }
-        if (project == null) {
+        if (project == null && req.getClientId() == null) {
             List<OperationalProjectEntity> all = projectRepository.findAll();
             if (!all.isEmpty()) {
                 project = all.get(0);
             } else {
-                throw new IllegalArgumentException("Project not found: " + req.getProjectId());
+                throw new IllegalArgumentException("Client or Project is required to record a bill.");
             }
         }
+
+        UUID resolvedClientId = req.getClientId() != null
+                ? req.getClientId()
+                : (project != null ? project.getClientId() : null);
+        String resolvedProjectId = project != null
+                ? project.getId().toString()
+                : "GENERAL";
 
         String username = auth.getName();
         UserEntity user = userRepository.findByUsername(username).orElse(null);
@@ -214,8 +221,8 @@ public class BillingExpenseService {
                 .paidAmount(BigDecimal.ZERO)
                 .currency("INR")
                 .vendorId(vendorIdStr)
-                .clientId(project.getClientId().toString())
-                .projectId(project.getId().toString())
+                .clientId(resolvedClientId != null ? resolvedClientId.toString() : null)
+                .projectId(resolvedProjectId)
                 .initiatorId(username)
                 .billPhotoUrl(req.getBillPhotoUrl())
                 .tradeCategory(tradeCategory != null ? tradeCategory : "Contractor")
@@ -227,7 +234,7 @@ public class BillingExpenseService {
         BillApprovalEntity saved = billRepository.save(bill);
 
         // Trigger 1 — New Bill WhatsApp Notification to client
-        ClientEntity client = clientRepository.findById(project.getClientId()).orElse(null);
+        ClientEntity client = resolvedClientId != null ? clientRepository.findById(resolvedClientId).orElse(null) : null;
         if (client != null) {
             String vendorName = vendor != null ? vendor.getBusinessName() : vendorIdStr;
             whatsAppService.sendNewBillAlert(client, vendorName, saved.getAmount(), saved.getBillPhotoUrl());

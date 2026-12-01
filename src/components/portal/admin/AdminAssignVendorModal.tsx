@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { X, UserPlus, Building2, Briefcase, IndianRupee, FileText, AlertCircle, CheckCircle2, MessageSquare, Image as ImageIcon, Trash2, UploadCloud } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { OptionalField } from "@/components/ui/OptionalField";
 
 interface VendorOption {
   id: string;
@@ -109,10 +110,6 @@ export function AdminAssignVendorModal({
       setError("Please select a vendor to assign.");
       return;
     }
-    if (!scopeOfWork.trim()) {
-      setError("Scope of work description is required.");
-      return;
-    }
 
     setSubmitting(true);
     try {
@@ -125,7 +122,7 @@ export function AdminAssignVendorModal({
         method: "POST",
         body: {
           vendorId,
-          scopeOfWork: scopeOfWork.trim(),
+          scopeOfWork: scopeOfWork.trim() || undefined,
           contractAmount: contractAmount ? Number(contractAmount) : undefined,
           notes: enrichedNotes || undefined,
         },
@@ -148,7 +145,7 @@ export function AdminAssignVendorModal({
           `*ArcheOn Design Studio — Project Assignment Notice*\n\n` +
           `Hello ${selectedVendor.contactPerson || selectedVendor.businessName},\n` +
           `You have been assigned to project: *${projectName}*.\n\n` +
-          `*Scope of Work:* ${scopeOfWork.trim()}\n` +
+          (scopeOfWork.trim() ? `*Scope of Work:* ${scopeOfWork.trim()}\n` : "") +
           (contractAmount ? `*Allocated Budget:* ₹${Number(contractAmount).toLocaleString("en-IN")}\n` : "") +
           (notes.trim() ? `*Instructions & Site Conditions:* ${notes.trim()}\n\n` : "\n") +
           (photoFileName ? `*Attachment:* ${photoFileName}\n\n` : "") +
@@ -261,105 +258,106 @@ export function AdminAssignVendorModal({
             )}
           </div>
 
-          {/* Scope of Work */}
-          <div>
-            <label className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[#77736C]">
-              <Briefcase size={12} /> Scope of Work / Trade Deliverables *
-            </label>
+          {/* Scope of Work (Optional) */}
+          <OptionalField
+            label="Scope of Work / Trade Deliverables (Optional)"
+            labelClassName="font-mono text-[10px] uppercase tracking-wider text-[#77736C]"
+          >
             <textarea
-              required
               rows={3}
               value={scopeOfWork}
               onChange={(e) => setScopeOfWork(e.target.value)}
               placeholder="e.g. Bespoke teakwood wardrobes, master suite wall panelling, and solid oak vanity fabrication."
-              className="mt-1 w-full rounded-sm border border-[#D8D6D0] bg-white px-3 py-2 font-mono text-xs text-[#171717] focus:border-[#A58A64] focus:outline-none"
+              className="w-full rounded-sm border border-[#D8D6D0] bg-white px-3 py-2 font-mono text-xs text-[#171717] focus:border-[#A58A64] focus:outline-none"
             />
-          </div>
+          </OptionalField>
 
-          {/* Allocated Contract Value */}
-          <div>
-            <label className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[#77736C]">
-              <IndianRupee size={12} /> Allocated Contract Value (₹ INR)
-            </label>
-            <input
-              type="number"
-              min="0"
-              step="1000"
-              value={contractAmount}
-              onChange={(e) => setContractAmount(e.target.value)}
-              placeholder="e.g. 500000"
-              className="mt-1 w-full rounded-sm border border-[#D8D6D0] bg-white px-3 py-2 font-mono text-xs text-[#171717] focus:border-[#A58A64] focus:outline-none"
-            />
-            <p className="mt-1 font-mono text-[10px] text-[#77736C]">
-              Estimated trade budget used to track settled vs pending milestone spending.
-            </p>
-          </div>
-
-          {/* Specific Instructions or Site Conditions */}
-          <div>
-            <div className="flex items-center justify-between">
-              <label className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[#77736C]">
-                <FileText size={12} /> Specific Instructions or Site Conditions
-              </label>
-
-              {/* Add Photo Button */}
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-[#A58A64] hover:text-[#171717] transition-colors cursor-pointer"
-              >
-                <ImageIcon size={12} />
-                <span>{photoPreview ? "Change Photo" : "+ Add Photo"}</span>
-              </button>
+          {/* Allocated Contract Value (Optional) */}
+          <OptionalField
+            label="Allocated Contract Value (₹ INR) (Optional)"
+            labelClassName="font-mono text-[10px] uppercase tracking-wider text-[#77736C]"
+          >
+            <div>
               <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handlePhotoChange}
-                className="hidden"
+                type="number"
+                min="0"
+                step="1000"
+                value={contractAmount}
+                onChange={(e) => setContractAmount(e.target.value)}
+                placeholder="e.g. 500000"
+                className="w-full rounded-sm border border-[#D8D6D0] bg-white px-3 py-2 font-mono text-xs text-[#171717] focus:border-[#A58A64] focus:outline-none"
               />
+              <p className="mt-1 font-mono text-[10px] text-[#77736C]">
+                Estimated trade budget used to track settled vs pending milestone spending.
+              </p>
             </div>
+          </OptionalField>
 
-            <textarea
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g. Material staging permitted only on Ground Floor west terrace."
-              className="mt-1 w-full rounded-sm border border-[#D8D6D0] bg-white px-3 py-2 font-mono text-xs text-[#171717] focus:border-[#A58A64] focus:outline-none"
-            />
-
-            {/* Photo Preview Card */}
-            {photoPreview && (
-              <div className="mt-2.5 flex items-center justify-between rounded-sm border border-[#C6A779]/40 bg-[#FAF8F5] p-2.5">
-                <div className="flex items-center gap-3">
-                  <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xs border border-[#D8D6D0] bg-white">
-                    <img
-                      src={photoPreview}
-                      alt="Site condition thumbnail"
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="font-mono text-xs font-semibold text-[#171717] truncate max-w-[240px]">
-                      {photoFileName}
-                    </p>
-                    <p className="font-mono text-[9px] uppercase tracking-wider text-[#A58A64]">
-                      Attached to Vendor Instructions
-                    </p>
-                  </div>
-                </div>
-
+          {/* Specific Instructions or Site Conditions (Optional) */}
+          <OptionalField
+            label="Specific Instructions or Site Conditions (Optional)"
+            labelClassName="font-mono text-[10px] uppercase tracking-wider text-[#77736C]"
+          >
+            <div>
+              <div className="flex items-center justify-end mb-1.5">
                 <button
                   type="button"
-                  onClick={handleRemovePhoto}
-                  className="rounded-xs p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-                  title="Remove photo"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-[#A58A64] hover:text-[#171717] transition-colors cursor-pointer"
                 >
-                  <Trash2 size={14} />
+                  <ImageIcon size={12} />
+                  <span>{photoPreview ? "Change Photo" : "+ Add Photo"}</span>
                 </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoChange}
+                  className="hidden"
+                />
               </div>
-            )}
-          </div>
+
+              <textarea
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="e.g. Material staging permitted only on Ground Floor west terrace."
+                className="w-full rounded-sm border border-[#D8D6D0] bg-white px-3 py-2 font-mono text-xs text-[#171717] focus:border-[#A58A64] focus:outline-none"
+              />
+
+              {/* Photo Preview Card */}
+              {photoPreview && (
+                <div className="mt-2.5 flex items-center justify-between rounded-sm border border-[#C6A779]/40 bg-[#FAF8F5] p-2.5">
+                  <div className="flex items-center gap-3">
+                    <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xs border border-[#D8D6D0] bg-white">
+                      <img
+                        src={photoPreview}
+                        alt="Site condition thumbnail"
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-mono text-xs font-semibold text-[#171717] truncate max-w-[240px]">
+                        {photoFileName}
+                      </p>
+                      <p className="font-mono text-[9px] uppercase tracking-wider text-[#A58A64]">
+                        Attached to Vendor Instructions
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleRemovePhoto}
+                    className="rounded-xs p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                    title="Remove photo"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              )}
+            </div>
+          </OptionalField>
 
           {/* Send Update to Vendor via WhatsApp */}
           <div className="rounded-sm border border-[#25D366]/30 bg-[#25D366]/5 p-3.5 transition-all">

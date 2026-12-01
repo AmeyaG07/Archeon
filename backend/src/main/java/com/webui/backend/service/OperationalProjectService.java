@@ -663,9 +663,6 @@ public class OperationalProjectService {
         if (req.getVendorId() == null) {
             throw new IllegalArgumentException("Vendor ID is mandatory for assignment");
         }
-        if (!StringUtils.hasText(req.getScopeOfWork())) {
-            throw new IllegalArgumentException("Scope of work is mandatory for vendor assignment");
-        }
 
         VendorEntity vendor = vendorRepository.findById(req.getVendorId())
                 .orElseThrow(() -> new IllegalArgumentException("Vendor not found: " + req.getVendorId()));
@@ -678,10 +675,14 @@ public class OperationalProjectService {
             throw new IllegalArgumentException("Vendor " + vendor.getVendorReference() + " is already assigned to this project.");
         }
 
+        String resolvedScope = StringUtils.hasText(req.getScopeOfWork())
+                ? req.getScopeOfWork().trim()
+                : (StringUtils.hasText(vendor.getCategory()) ? vendor.getCategory() : "General Scope");
+
         ProjectVendorAssignmentEntity assignment = ProjectVendorAssignmentEntity.builder()
                 .projectId(projectId)
                 .vendorId(req.getVendorId())
-                .scopeOfWork(req.getScopeOfWork().trim())
+                .scopeOfWork(resolvedScope)
                 .contractAmount(req.getContractAmount())
                 .status("ACTIVE")
                 .assignedBy(auth.getName())

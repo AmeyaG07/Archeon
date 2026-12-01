@@ -144,6 +144,7 @@ export function VendorCashSettlement({
   const [raiseRequestNotes, setRaiseRequestNotes] = useState("");
   const [markPaidInCash, setMarkPaidInCash] = useState(false);
   const [isRaising, setIsRaising] = useState(false);
+  const [raiseError, setRaiseError] = useState<string | null>(null);
   const [directUpdatingId, setDirectUpdatingId] = useState<string | null>(null);
   const { t } = useVendorLanguage();
 
@@ -153,6 +154,7 @@ export function VendorCashSettlement({
     setRaiseAmount("");
     setRaiseRequestNotes("");
     setMarkPaidInCash(false);
+    setRaiseError(null);
     setShowRaiseModal(true);
   }
 
@@ -165,30 +167,37 @@ export function VendorCashSettlement({
       settlement.status === "Finance Verification Pending" ||
       settlement.status === "Vendor Acknowledged"
     );
+    setRaiseError(null);
     setShowRaiseModal(true);
   }
 
   const handleRaiseSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!raiseAmount || !raiseRequestNotes) return;
+    const parsedAmount = Number(raiseAmount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setRaiseError("Please enter a valid amount greater than ₹0.");
+      return;
+    }
     if (editingSettlement && !onEditCashBill) return;
     if (!editingSettlement && !onRaiseCashBill) return;
 
+    setRaiseError(null);
     setIsRaising(true);
     try {
       if (editingSettlement && onEditCashBill) {
         await onEditCashBill(
           editingSettlement.id,
           raisePhotoUrl,
-          parseFloat(raiseAmount),
-          raiseRequestNotes,
+          parsedAmount,
+          raiseRequestNotes.trim(),
           markPaidInCash
         );
       } else if (onRaiseCashBill) {
         await onRaiseCashBill(
           raisePhotoUrl,
-          parseFloat(raiseAmount),
-          raiseRequestNotes,
+          parsedAmount,
+          raiseRequestNotes.trim(),
           markPaidInCash
         );
       }
@@ -200,7 +209,7 @@ export function VendorCashSettlement({
       setMarkPaidInCash(false);
     } catch (err) {
       console.error(err);
-      alert(
+      setRaiseError(
         (editingSettlement ? "Failed to update cash bill: " : "Failed to raise cash bill: ") +
           (err instanceof Error ? err.message : String(err))
       );
@@ -686,6 +695,11 @@ export function VendorCashSettlement({
               </div>
 
               <form onSubmit={handleRaiseSubmit} className="mt-4 space-y-4 font-mono text-xs">
+                {raiseError && (
+                  <div className="border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                    {raiseError}
+                  </div>
+                )}
                 <div>
                   <label className="block text-[10px] uppercase tracking-wider text-[#555] mb-1">
                     Cash Bill Amount (₹ INR) *
@@ -725,9 +739,46 @@ export function VendorCashSettlement({
                     onChange={(e) => {
                       const file = e.target.files?.[0];
                       if (!file) return;
+                      setRaiseError(null);
                       const reader = new FileReader();
                       reader.onload = (ev) => {
-                        setRaisePhotoUrl(ev.target?.result as string);
+                        const rawResult = ev.target?.result as string;
+                        if (!rawResult) return;
+
+                        if (file.type.startsWith("image/")) {
+                          const img = new Image();
+                          img.onload = () => {
+                            const maxDim = 1200;
+                            let { width, height } = img;
+                            if (width > maxDim || height > maxDim) {
+                              if (width > height) {
+                                height = Math.round((height * maxDim) / width);
+                                width = maxDim;
+                              } else {
+                                width = Math.round((width * maxDim) / height);
+                                height = maxDim;
+                              }
+                            }
+                            const canvas = document.createElement("canvas");
+                            canvas.width = width;
+                            canvas.height = height;
+                            const ctx = canvas.getContext("2d");
+                            if (ctx) {
+                              ctx.drawImage(img, 0, 0, width, height);
+                              setRaisePhotoUrl(canvas.toDataURL("image/jpeg", 0.8));
+                            } else {
+                              setRaisePhotoUrl(rawResult);
+                            }
+                          };
+                          img.onerror = () => setRaisePhotoUrl(rawResult);
+                          img.src = rawResult;
+                        } else {
+                          if (file.size > 2 * 1024 * 1024) {
+                            setRaiseError("PDF receipt must be under 2 MB.");
+                            return;
+                          }
+                          setRaisePhotoUrl(rawResult);
+                        }
                       };
                       reader.readAsDataURL(file);
                     }}

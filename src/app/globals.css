@@ -522,6 +522,21 @@ pre {
   font-weight: 500;
 }
 
+:is(.admin-portal-root, .client-portal-root, .vendor-portal-root) :is(p, div.tabular-nums).font-serif:is(.text-2xl, .text-3xl, .sm\:text-3xl, .md\:text-3xl, .sm\:text-\[28px\]) {
+  font-size: 1.25rem !important;
+  line-height: 1.75rem !important;
+}
+
+:is(.admin-portal-root, .client-portal-root, .vendor-portal-root) p.font-serif.text-2xl:not(.sm\:text-3xl):not(.md\:text-3xl) {
+  font-size: 1.125rem !important;
+  line-height: 1.625rem !important;
+}
+
+:is(.admin-portal-root, .client-portal-root, .vendor-portal-root) p.font-serif.md\:text-4xl {
+  font-size: 1.5rem !important;
+  line-height: 2rem !important;
+}
+
 :is(.admin-portal-root, .client-portal-root, .vendor-portal-root) .grid.gap-px {
   gap: 1rem !important;
   border: none !important;

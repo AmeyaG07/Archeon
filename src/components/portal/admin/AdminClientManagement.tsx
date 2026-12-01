@@ -447,16 +447,6 @@ export function AdminClientManagement({
             <p className="font-mono text-[9px] text-[#99958D]">
               {filteredClients.length} RECORDS
             </p>
-            {onAddClient && (
-              <button
-                type="button"
-                onClick={onAddClient}
-                className="inline-flex items-center gap-2 rounded-sm bg-[#171717] px-4 py-2 font-mono text-[10px] uppercase tracking-widest text-white hover:bg-[#A58A64] transition-colors shadow-xs"
-              >
-                <UserPlus size={13} />
-                Register Client
-              </button>
-            )}
           </div>
         </div>
 
@@ -993,14 +983,25 @@ function ClientCard({
       ) : null}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E2DC] pt-4">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-[#77736C]">
-          <span>
-            <FolderKanban
-              size={12}
-              className="mr-1 inline-block"
-            />
-            {client.projects.length} linked projects
-          </span>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#77736C]">
+          {client.projects.length === 0 ? (
+            <span className="inline-flex items-center gap-1">
+              <FolderKanban size={12} />
+              No projects linked
+            </span>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              {client.projects.map((proj) => (
+                <span
+                  key={proj.id}
+                  className="inline-flex items-center gap-1.5 rounded-xs border border-[#D8D6D0] bg-[#FAF9F6] px-2.5 py-1 text-xs font-medium text-[#171717]"
+                >
+                  <FolderKanban size={11} className="text-[#A58A64] shrink-0" />
+                  <span>{proj.name}</span>
+                </span>
+              ))}
+            </div>
+          )}
 
           <span>
             Created: {formatDate(client.createdAt)}

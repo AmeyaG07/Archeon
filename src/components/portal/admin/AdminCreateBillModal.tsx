@@ -81,17 +81,22 @@ export function AdminCreateBillModal({
 
         if (vRes && vRes.ok) {
           const vData = await vRes.json();
-          setVendors(Array.isArray(vData) ? vData : []);
-          if (Array.isArray(vData) && vData.length > 0) {
-            setSelectedVendorId(vData[0].id || vData[0].vendorReference || "");
+          const list = Array.isArray(vData) ? vData : [];
+          setVendors(list);
+          if (!selectedVendorId) {
+            setSelectedVendorId(
+              list.length > 0 ? list[0].id || list[0].vendorReference || "ARCHEON_DESIGN_STUDIO" : "ARCHEON_DESIGN_STUDIO"
+            );
           }
+        } else if (!selectedVendorId) {
+          setSelectedVendorId("ARCHEON_DESIGN_STUDIO");
         }
 
         if (pRes && pRes.ok) {
           const pData = await pRes.json();
           setProjects(Array.isArray(pData) ? pData : []);
-          if (!defaultProjectId && Array.isArray(pData) && pData.length > 0) {
-            setSelectedProjectId(pData[0].id || "");
+          if (defaultProjectId) {
+            setSelectedProjectId(defaultProjectId);
           }
         }
       } catch (err) {
@@ -111,8 +116,8 @@ export function AdminCreateBillModal({
   });
 
   useEffect(() => {
-    if (filteredProjects.length > 0 && !filteredProjects.some((p) => p.id === selectedProjectId)) {
-      setSelectedProjectId(filteredProjects[0].id);
+    if (selectedProjectId && !filteredProjects.some((p) => p.id === selectedProjectId)) {
+      setSelectedProjectId(filteredProjects.length > 0 ? filteredProjects[0].id : "");
     }
   }, [selectedClientId, filteredProjects, selectedProjectId]);
 
@@ -155,18 +160,23 @@ export function AdminCreateBillModal({
 
     setSubmitting(true);
     try {
-      const selectedVendor = vendors.find(
-        (v) => v.id === selectedVendorId || v.vendorReference === selectedVendorId
-      );
+      const isStudioBill = selectedVendorId === "ARCHEON_DESIGN_STUDIO";
+      const selectedVendor = isStudioBill
+        ? null
+        : vendors.find(
+            (v) => v.id === selectedVendorId || v.vendorReference === selectedVendorId
+          );
 
       const generatedBillRef = invoiceNumber.trim() || `BILL-${Date.now().toString().slice(-6)}`;
 
       const payload = {
         clientId: selectedClientId || undefined,
         projectId: selectedProjectId || undefined,
-        vendorId: selectedVendor?.vendorReference || selectedVendorId,
+        vendorId: isStudioBill ? "ARCHEON_DESIGN_STUDIO" : selectedVendor?.vendorReference || selectedVendorId,
         amount: parsedAmount,
-        tradeCategory: selectedVendor?.category || selectedVendor?.tradeDiscipline || "Civil Contractor",
+        tradeCategory: isStudioBill
+          ? "Architecture & Design"
+          : selectedVendor?.category || selectedVendor?.tradeDiscipline || "Civil Contractor",
         invoiceNumber: generatedBillRef,
         description: details.trim() || undefined,
         billPhotoUrl: billPhotoUrl || undefined,
@@ -250,49 +260,53 @@ export function AdminCreateBillModal({
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           {/* Client & Project Selection */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block font-mono text-[10px] uppercase tracking-wider text-[#77736C]">
-                Select Client *
-              </label>
-              <select
-                required
-                value={selectedClientId}
-                onChange={(e) => setSelectedClientId(e.target.value)}
-                disabled={Boolean(defaultClientId)}
-                className="mt-1 w-full rounded-sm border border-[#D8D6D0] bg-white px-3 py-2 font-mono text-xs text-[#171717] focus:border-[#A58A64] focus:outline-none"
-              >
-                {clients.length === 0 ? (
-                  <option value="">Loading clients...</option>
-                ) : (
-                  clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.fullName || c.name} ({c.clientReference || "CLI"})
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
+            {!defaultClientId && (
+              <div className="sm:col-span-2">
+                <label className="block font-mono text-[10px] uppercase tracking-wider text-[#77736C]">
+                  Select Client *
+                </label>
+                <select
+                  required
+                  value={selectedClientId}
+                  onChange={(e) => setSelectedClientId(e.target.value)}
+                  className="mt-1 w-full rounded-sm border border-[#D8D6D0] bg-white px-3 py-2 font-mono text-xs text-[#171717] focus:border-[#A58A64] focus:outline-none"
+                >
+                  {clients.length === 0 ? (
+                    <option value="">Loading clients...</option>
+                  ) : (
+                    clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.fullName || c.name}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+            )}
 
-            <div>
-              <label className="block font-mono text-[10px] uppercase tracking-wider text-[#77736C]">
-                Associated Project *
-              </label>
-              <select
-                required
-                value={selectedProjectId}
-                onChange={(e) => setSelectedProjectId(e.target.value)}
-                className="mt-1 w-full rounded-sm border border-[#D8D6D0] bg-white px-3 py-2 font-mono text-xs text-[#171717] focus:border-[#A58A64] focus:outline-none"
+            <div className="sm:col-span-2">
+              <OptionalField
+                label="Associated Project (Optional)"
+                defaultOpen={Boolean(defaultProjectId)}
+                labelClassName="font-mono text-[10px] uppercase tracking-wider text-[#77736C]"
               >
-                {filteredProjects.length === 0 ? (
-                  <option value="">No projects found for client</option>
-                ) : (
-                  filteredProjects.map((p) => (
+                <select
+                  value={selectedProjectId}
+                  onChange={(e) => setSelectedProjectId(e.target.value)}
+                  className="w-full rounded-sm border border-[#D8D6D0] bg-white px-3 py-2 font-mono text-xs text-[#171717] focus:border-[#A58A64] focus:outline-none"
+                >
+                  <option value="">
+                    {filteredProjects.length === 0
+                      ? "No projects for client (General Client Bill)"
+                      : "No specific project (General Client Bill)"}
+                  </option>
+                  {filteredProjects.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name || p.projectReference}
                     </option>
-                  ))
-                )}
-              </select>
+                  ))}
+                </select>
+              </OptionalField>
             </div>
           </div>
 
@@ -307,15 +321,14 @@ export function AdminCreateBillModal({
               onChange={(e) => setSelectedVendorId(e.target.value)}
               className="mt-1 w-full rounded-sm border border-[#D8D6D0] bg-white px-3 py-2 font-mono text-xs text-[#171717] focus:border-[#A58A64] focus:outline-none"
             >
-              {vendors.length === 0 ? (
-                <option value="">Loading trade partners...</option>
-              ) : (
-                vendors.map((v) => (
-                  <option key={v.id || v.vendorReference} value={v.id || v.vendorReference}>
-                    {v.businessName || v.name} — {v.category || v.tradeCategory || "Contractor"} ({v.vendorReference || "VEN"})
-                  </option>
-                ))
-              )}
+              <option value="ARCHEON_DESIGN_STUDIO">
+                ArcheOn Design Studio
+              </option>
+              {vendors.map((v) => (
+                <option key={v.id || v.vendorReference} value={v.id || v.vendorReference}>
+                  {v.businessName || v.name}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -368,7 +381,7 @@ export function AdminCreateBillModal({
           <div className="rounded-sm border border-[#D8D6D0] bg-white p-4">
             <div className="flex items-center justify-between">
               <label className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-[#A58A64]">
-                <ImageIcon size={13} /> Bill Ka Image Attach
+                <ImageIcon size={13} /> Bill Image
               </label>
               <button
                 type="button"

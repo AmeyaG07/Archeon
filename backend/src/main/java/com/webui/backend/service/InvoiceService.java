@@ -5,12 +5,14 @@ import com.webui.backend.model.BillApprovalEntity;
 import com.webui.backend.model.ClientEntity;
 import com.webui.backend.model.InvoiceEntity;
 import com.webui.backend.model.InvoiceItemEntity;
+import com.webui.backend.model.OperationalProjectEntity;
 import com.webui.backend.model.UserEntity;
 import com.webui.backend.model.VendorEntity;
 import com.webui.backend.repository.BillApprovalRepository;
 import com.webui.backend.repository.ClientRepository;
 import com.webui.backend.repository.InvoiceItemRepository;
 import com.webui.backend.repository.InvoiceRepository;
+import com.webui.backend.repository.OperationalProjectRepository;
 import com.webui.backend.repository.UserRepository;
 import com.webui.backend.repository.VendorRepository;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +49,7 @@ public class InvoiceService {
     private final UserRepository userRepository;
     private final BillApprovalRepository billApprovalRepository;
     private final VendorRepository vendorRepository;
+    private final OperationalProjectRepository operationalProjectRepository;
     private final InvoicePdfGeneratorService invoicePdfGeneratorService;
     private final NotificationService notificationService;
 
@@ -266,15 +269,44 @@ public class InvoiceService {
         }
 
         String clientName = "Client";
-        if (bill.getClientId() != null) {
-            try {
-                UUID cUuid = UUID.fromString(bill.getClientId());
-                ClientEntity c = clientRepository.findById(cUuid).orElse(null);
-                if (c != null) clientName = c.getFullName();
-            } catch (Exception ignored) {}
+        String clientAddress = null;
+        ClientEntity resolvedClient = resolveClientByIdOrRef(bill.getClientId());
+        if (resolvedClient == null && bill.getProjectId() != null) {
+            OperationalProjectEntity proj = resolveProjectByIdOrRef(bill.getProjectId());
+            if (proj != null && proj.getClientId() != null) {
+                resolvedClient = clientRepository.findById(proj.getClientId()).orElse(null);
+            }
+        }
+        if (resolvedClient != null) {
+            clientName = resolvedClient.getFullName();
+            clientAddress = resolvedClient.getLocation();
         }
 
-        return invoicePdfGeneratorService.generateBillPdf(bill, vendorName, clientName);
+        return invoicePdfGeneratorService.generateBillPdf(bill, vendorName, clientName, clientAddress);
+    }
+
+    private ClientEntity resolveClientByIdOrRef(String clientIdOrRef) {
+        if (clientIdOrRef == null || clientIdOrRef.isBlank()) {
+            return null;
+        }
+        try {
+            UUID cUuid = UUID.fromString(clientIdOrRef.trim());
+            return clientRepository.findById(cUuid).orElse(null);
+        } catch (Exception ignored) {
+            return clientRepository.findByClientReference(clientIdOrRef.trim()).orElse(null);
+        }
+    }
+
+    private OperationalProjectEntity resolveProjectByIdOrRef(String projectIdOrRef) {
+        if (projectIdOrRef == null || projectIdOrRef.isBlank()) {
+            return null;
+        }
+        try {
+            UUID pUuid = UUID.fromString(projectIdOrRef.trim());
+            return operationalProjectRepository.findById(pUuid).orElse(null);
+        } catch (Exception ignored) {
+            return operationalProjectRepository.findByProjectReference(projectIdOrRef.trim()).orElse(null);
+        }
     }
 
     private boolean isIntraStateTransaction(String clientGstin, String clientLocation) {

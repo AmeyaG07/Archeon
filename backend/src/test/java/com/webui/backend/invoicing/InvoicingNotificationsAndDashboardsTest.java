@@ -272,7 +272,7 @@ public class InvoicingNotificationsAndDashboardsTest {
         assertTrue(pdfString.contains("%%EOF"), "Must terminate with %%EOF marker");
         assertTrue(pdfString.contains("ARCHEON DESIGN STUDIO"), "Must contain studio title");
         assertTrue(pdfString.contains(created.getInvoiceNumber()), "Must contain invoice number");
-        assertTrue(pdfString.contains("27AABCU9603R1ZM"), "Must contain studio GSTIN");
+        assertTrue(pdfString.contains("27DKEPB7908B1ZH"), "Must contain firm GSTIN");
         assertTrue(pdfString.contains("998321"), "Must contain SAC code");
     }
 

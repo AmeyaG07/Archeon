@@ -19,6 +19,7 @@ export default function VendorCashSettlementsPage() {
   const [loading, setLoading] = useState(true);
   const [submittingId, setSubmittingId] = useState<string | undefined>();
   const [error, setError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const loadSettlements = useCallback(async () => {
     setLoading(true);
@@ -80,6 +81,7 @@ export default function VendorCashSettlementsPage() {
 
   const handleSubmitDecision = async (decision: VendorSettlementAcknowledgement) => {
     setSubmittingId(decision.settlementId);
+    setSubmitError(null);
     try {
       await apiFetch(`/api/finance/cash/${decision.settlementId}/respond`, {
         method: "POST",
@@ -90,7 +92,7 @@ export default function VendorCashSettlementsPage() {
       });
       await loadSettlements();
     } catch (err: unknown) {
-      alert("Error submitting cash acknowledgement: " + (err instanceof Error ? err.message : String(err)));
+      setSubmitError("Error submitting cash acknowledgement: " + (err instanceof Error ? err.message : String(err)));
     } finally {
       setSubmittingId(undefined);
     }
@@ -150,7 +152,7 @@ export default function VendorCashSettlementsPage() {
         settlements={settlements}
         loading={loading}
         submittingId={submittingId}
-        error={error ?? undefined}
+        error={(submitError ?? error) ?? undefined}
         onRefresh={loadSettlements}
         onSubmitDecision={handleSubmitDecision}
         onRaiseCashBill={handleRaiseCashBill}

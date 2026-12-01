@@ -289,8 +289,8 @@ export async function apiFetch(
       503: "server",
     };
     throw new ApiError(
-      body && typeof body === "object" && "message" in body
-        ? String((body as { message: unknown }).message)
+      body && typeof body === "object" && ("message" in body || "error" in body)
+        ? String((body as { message?: unknown; error?: unknown }).message ?? (body as { error?: unknown }).error)
         : `Request failed with status ${response.status}`,
       response.status,
       map[response.status] ?? "unknown",

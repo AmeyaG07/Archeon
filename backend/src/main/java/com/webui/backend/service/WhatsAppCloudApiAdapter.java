@@ -17,8 +17,11 @@ public class WhatsAppCloudApiAdapter implements WhatsAppNotificationService {
 
     private static final Logger log = LoggerFactory.getLogger(WhatsAppCloudApiAdapter.class);
 
-    @Autowired
+    @Autowired(required = false)
     private AuditEventRepository auditEventRepository;
+
+    @Autowired(required = false)
+    private WhatsAppMediaService whatsAppMediaService;
 
     @Value("${app.whatsapp.enabled:false}")
     private boolean isWhatsAppEnabled;
@@ -90,18 +93,39 @@ public class WhatsAppCloudApiAdapter implements WhatsAppNotificationService {
 
     @Override
     public boolean processInboundEvidenceWebhook(String senderPhone, String messageId, String mediaId, String caption) {
-        log.info("Inbound WhatsApp evidence received from {}: mediaId={}, messageId={}", senderPhone, mediaId, messageId);
+        String maskedPhone = WhatsAppWebhookService.maskPhoneNumber(senderPhone);
+        log.info("Inbound WhatsApp evidence received from {}: mediaId={}, messageId={}", maskedPhone, mediaId, messageId);
+
+        String storageKey = null;
+        if (whatsAppMediaService != null && mediaId != null && !mediaId.isBlank()) {
+            try {
+                storageKey = whatsAppMediaService.downloadAndStoreMedia(mediaId, null, caption);
+            } catch (Exception e) {
+                log.warn("Failed to download or store incoming WhatsApp media {}: {}", mediaId, e.getMessage());
+                recordAudit(maskedPhone, "INBOUND_WHATSAPP_PROOF_FAILED", messageId,
+                        String.format("{\"mediaId\": \"%s\", \"status\": \"MEDIA_DOWNLOAD_FAILED\"}", mediaId));
+                return false;
+            }
+            if (storageKey == null || storageKey.isBlank()) {
+                log.warn("Media download returned null storageKey for mediaId={}", mediaId);
+                recordAudit(maskedPhone, "INBOUND_WHATSAPP_PROOF_FAILED", messageId,
+                        String.format("{\"mediaId\": \"%s\", \"status\": \"MEDIA_DOWNLOAD_FAILED\"}", mediaId));
+                return false;
+            }
+        }
 
         // Security Invariant (Section 9.3 & 10.3):
         // Inbound media is attached to an UNVERIFIED Payment Submission record.
         // It NEVER automatically marks a bill as PAID.
-        recordAudit(senderPhone, "INBOUND_WHATSAPP_PROOF_RECEIVED", messageId,
-                String.format("{\"mediaId\": \"%s\", \"caption\": \"%s\", \"status\": \"PENDING_FINANCE_VERIFICATION\"}", mediaId, caption));
+        recordAudit(maskedPhone, "INBOUND_WHATSAPP_PROOF_RECEIVED", messageId,
+                String.format("{\"mediaId\": \"%s\", \"storageKey\": \"%s\", \"status\": \"PENDING_FINANCE_VERIFICATION\"}",
+                        mediaId, storageKey != null ? storageKey : "DEFERRED_OR_DIRECT"));
 
         return true;
     }
 
     private void recordAudit(String actor, String action, String entityId, String details) {
+        if (auditEventRepository == null) return;
         auditEventRepository.save(AuditEventEntity.builder()
                 .actorId(actor)
                 .actorRole("SYSTEM_WHATSAPP")

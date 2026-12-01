@@ -62,10 +62,11 @@ app:
 
   whatsapp:
     enabled: false
-    phone-number-id: ${WHATSAPP_PHONE_NUMBER_ID:PENDING_CONFIRMATION}
-    access-token: ${WHATSAPP_ACCESS_TOKEN:PENDING_CONFIRMATION}
-    business-account-id: ${WHATSAPP_BUSINESS_ACCOUNT_ID:PENDING_CONFIRMATION}
-    webhook-verify-token: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:PENDING_CONFIRMATION}
+    phone-number-id: ${WHATSAPP_PHONE_NUMBER_ID:}
+    access-token: ${WHATSAPP_ACCESS_TOKEN:}
+    business-account-id: ${WHATSAPP_BUSINESS_ACCOUNT_ID:}
+    webhook-verify-token: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:}
+    app-secret: ${WHATSAPP_APP_SECRET:}
     reminder-interval-days: 3
     quiet-hours-start: 21
     quiet-hours-end: 9

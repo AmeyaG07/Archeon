@@ -2,3 +2,7 @@ app:
   mail:
     enabled: true
     provider: mock
+  whatsapp:
+    enabled: false
+    webhook-verify-token: "test_verify_token_123"
+    app-secret: "test_app_secret_456"

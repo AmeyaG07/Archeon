@@ -1,50 +1,98 @@
 package com.webui.backend.controller;
 
-import com.webui.backend.model.BillApprovalEntity;
-import com.webui.backend.service.WhatsAppAutomationService;
-import lombok.Data;
+import com.webui.backend.service.WhatsAppWebhookService;
+import com.webui.backend.service.WhatsAppWebhookService.HandshakeResult;
+import com.webui.backend.service.WhatsAppWebhookService.ProcessResult;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
+@Slf4j
 @RestController
 @RequestMapping("/api/webhooks/whatsapp")
+@lombok.AllArgsConstructor
+@lombok.NoArgsConstructor
 public class WhatsAppWebhookController {
 
     @Autowired
-    private WhatsAppAutomationService whatsAppService;
+    private WhatsAppWebhookService whatsAppWebhookService;
 
-    @Data
-    public static class WhatsAppIncomingPayload {
-        private String from;
-        private String billId;
-        private String screenshotUrl;
-        private String caption;
+    /**
+     * Requirement A: Webhook Verification Handshake (GET).
+     * Meta verifies ownership of the webhook endpoint by sending hub.mode, hub.verify_token, and hub.challenge.
+     */
+    @GetMapping(produces = MediaType.TEXT_PLAIN_VALUE)
+    public ResponseEntity<String> verifyWebhook(
+            @RequestParam(name = "hub.mode", required = false) String mode,
+            @RequestParam(name = "hub.verify_token", required = false) String verifyToken,
+            @RequestParam(name = "hub.challenge", required = false) String challenge) {
+
+        HandshakeResult result = whatsAppWebhookService.verifyHandshake(mode, verifyToken, challenge);
+
+        switch (result.getStatus()) {
+            case SUCCESS:
+                return ResponseEntity.ok()
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .body(result.getChallenge());
+
+            case MISSING_PARAMETERS:
+            case INVALID_MODE:
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                        .body(result.getErrorMessage());
+
+            case TOKEN_MISMATCH:
+            default:
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(result.getErrorMessage());
+        }
     }
 
-    @PostMapping
-    public ResponseEntity<?> handleIncomingWebhook(@RequestBody WhatsAppIncomingPayload payload) {
-        if (payload.getBillId() == null || payload.getBillId().isBlank()) {
-            return ResponseEntity.badRequest().body(Map.of("error", "billId is required for payment reconciliation"));
+    /**
+     * Requirement B & C: Webhook Event Reception (POST).
+     * Meta delivers event notifications (messages, delivery status updates) via POST with optional X-Hub-Signature-256.
+     */
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> handleIncomingWebhook(
+            @RequestHeader(name = "X-Hub-Signature-256", required = false) String signatureHeader,
+            @RequestBody(required = false) byte[] rawPayload) {
+
+        if (rawPayload == null || rawPayload.length == 0) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Payload body cannot be null or empty"));
         }
-        if (payload.getScreenshotUrl() == null || payload.getScreenshotUrl().isBlank()) {
-            return ResponseEntity.badRequest().body(Map.of("error", "screenshotUrl is required"));
+
+        // Verify HMAC-SHA256 signature if app secret is configured
+        if (!whatsAppWebhookService.verifySignature(signatureHeader, rawPayload)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Invalid webhook signature"));
         }
 
         try {
-            BillApprovalEntity reconciled = whatsAppService.reconcilePaymentScreenshot(
-                    payload.getBillId(), payload.getScreenshotUrl()
-            );
+            ProcessResult result = whatsAppWebhookService.processIncomingWebhook(rawPayload);
+
+            if (result.isLegacyReconciled()) {
+                return ResponseEntity.ok(Map.of(
+                        "status", "RECONCILED",
+                        "details", result.getDetails()
+                ));
+            }
+
             return ResponseEntity.ok(Map.of(
-                    "status", "RECONCILED",
-                    "billId", reconciled.getBillId(),
-                    "billStatus", reconciled.getStatus(),
-                    "paymentProofUrl", reconciled.getPaymentProofUrl() != null ? reconciled.getPaymentProofUrl() : ""
+                    "status", "EVENT_RECEIVED",
+                    "messagesProcessed", result.getMessagesProcessed(),
+                    "statusesProcessed", result.getStatusesProcessed(),
+                    "duplicatesIgnored", result.getDuplicatesIgnored()
             ));
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.status(org.springframework.http.HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            log.error("Internal error processing WhatsApp webhook payload: {}", e.getMessage(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Internal error processing webhook event"));
         }
     }
 }

@@ -191,6 +191,9 @@ export default function AdminNotificationsPage() {
 
   const resolveVendorName = (vendorId?: string) => {
     if (!vendorId) return "Studio Vendor";
+    if (vendorId.toUpperCase() === "ARCHEON_DESIGN_STUDIO" || vendorId.toUpperCase() === "STUDIO") {
+      return "ArcheOn Design Studio";
+    }
     const found = vendorLookup.get(vendorId.toLowerCase());
     return found?.businessName || vendorId;
   };
@@ -432,6 +435,7 @@ export default function AdminNotificationsPage() {
               className="h-11 w-full border border-[#D8D6D0] bg-white px-3 text-xs text-[#171717] outline-none focus:border-[#A58A64]"
             >
               <option value="ALL">All Vendors (Show all bills)</option>
+              <option value="ARCHEON_DESIGN_STUDIO">ArcheOn Design Studio</option>
               {vendors.map((v) => (
                 <option key={v.id} value={v.id}>
                   {v.businessName} {v.vendorReference ? `(${v.vendorReference})` : ""}

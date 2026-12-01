@@ -766,38 +766,14 @@ export function AdminInvoiceManagement({
                           </section>
                         </div>
 
-                        {/* Remarks & Attachments */}
-                        {(selectedInvoice.financeRemarks || selectedInvoice.attachmentCount > 0) && (
-                          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                            {selectedInvoice.financeRemarks && (
-                              <section className="border border-[#D8D6D0] bg-[#FAF9F6] p-4">
-                                <SectionHeading>Finance Remarks</SectionHeading>
-                                <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-[#55514A]">
-                                  {selectedInvoice.financeRemarks}
-                                </p>
-                              </section>
-                            )}
-                            {selectedInvoice.attachmentCount > 0 && (
-                              <section className="flex items-center justify-between border border-[#D8D6D0] bg-[#FAF9F6] p-4">
-                                <div>
-                                  <SectionHeading>Attachments ({selectedInvoice.attachmentCount})</SectionHeading>
-                                  <p className="mt-1 text-xs text-[#77736C]">
-                                    Available via authorised document service.
-                                  </p>
-                                </div>
-                                {onDownloadAttachment && (
-                                  <button
-                                    type="button"
-                                    onClick={() => onDownloadAttachment(selectedInvoice.id)}
-                                    className="inline-flex items-center gap-1.5 border border-[#D8D6D0] bg-white px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-[#55514A] hover:border-[#A58A64]"
-                                  >
-                                    <Download size={12} />
-                                    Access
-                                  </button>
-                                )}
-                              </section>
-                            )}
-                          </div>
+                        {/* Finance Remarks */}
+                        {selectedInvoice.financeRemarks && (
+                          <section className="border border-[#D8D6D0] bg-[#FAF9F6] p-4">
+                            <SectionHeading>Finance Remarks</SectionHeading>
+                            <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-[#55514A]">
+                              {selectedInvoice.financeRemarks}
+                            </p>
+                          </section>
                         )}
 
                         {/* Validation Warnings */}
@@ -815,13 +791,14 @@ export function AdminInvoiceManagement({
                         {/* Inline Action Bar */}
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            {onOpenInvoice && (
+                            {onDownloadAttachment && (
                               <button
                                 type="button"
-                                onClick={() => onOpenInvoice(selectedInvoice.id)}
-                                className="inline-flex items-center gap-1 border border-[#D8D6D0] bg-white px-3 py-1 font-mono text-[8px] uppercase tracking-widest text-[#55514A] hover:border-[#171717]"
+                                onClick={() => onDownloadAttachment(selectedInvoice.id)}
+                                className="inline-flex items-center gap-1 border border-[#D8D6D0] bg-white px-3 py-1 font-mono text-[8px] uppercase tracking-widest text-[#55514A] hover:border-[#A58A64] hover:text-[#171717] transition-colors"
                               >
-                                Open Full Invoice
+                                <Download size={9} />
+                                Print Bill
                               </button>
                             )}
                             {onReviewInvoice &&
