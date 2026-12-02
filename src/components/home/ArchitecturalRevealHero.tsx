@@ -107,7 +107,7 @@ export function ArchitecturalRevealHero({
           className="object-cover object-center pointer-events-none select-none"
         />
 
-        {/* Autoplaying, Looping, Muted Full-Viewport Hero Architectural Video */}
+        {/* Autoplaying, Looping, Muted Full-Viewport Hero Architectural Video (WebM VP9 primary + Fast-Start MP4 fallback) */}
         <video
           ref={videoRef}
           id="bgHeroVideo"
@@ -126,11 +126,12 @@ export function ArchitecturalRevealHero({
           disablePictureInPicture
           disableRemotePlayback
           preload="auto"
-          src="/archeon_cinematic_homepage.mp4"
-          onCanPlay={handleVideoCanPlay}
           onPlaying={handleVideoCanPlay}
-          onLoadedData={handleVideoCanPlay}
-        />
+          onCanPlayThrough={handleVideoCanPlay}
+        >
+          <source src="/archeon_cinematic_homepage.webm" type="video/webm" />
+          <source src="/archeon_cinematic_homepage.mp4" type="video/mp4" />
+        </video>
 
         {/* Refined Architectural Scrim: Rich left-to-right gradient fade ensuring supreme typography legibility */}
         <div

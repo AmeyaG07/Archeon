@@ -64,10 +64,9 @@ export function ServicesSection({
           CONTINUOUS 360° ROTATING 3D VILLA BACKGROUND ANIMATION
           ========================================================================= */}
       <div className="pointer-events-none absolute inset-0 -z-0 overflow-hidden select-none">
-        {/* The Autoplaying, Looping Background Video */}
+        {/* The Autoplaying, Looping Background Video (WebM VP9 primary + MP4 fallback) */}
         <video
           ref={videoRef}
-          src="/homepage_enhanced_full_hd.mp4"
           loop
           muted={isMuted}
           playsInline
@@ -79,7 +78,10 @@ export function ServicesSection({
             backfaceVisibility: "hidden",
           }}
           className="h-full w-full object-cover object-center opacity-70 sm:opacity-75"
-        />
+        >
+          <source src="/homepage_enhanced_full_hd.webm" type="video/webm" />
+          <source src="/homepage_enhanced_full_hd.mp4" type="video/mp4" />
+        </video>
 
         {/* Balanced Vignette Scrim for Text Legibility & Crisp Video */}
         <div className="absolute inset-0 bg-gradient-to-b from-[#0A0A0A]/75 via-[#0A0A0A]/30 to-[#0A0A0A]/75" />
