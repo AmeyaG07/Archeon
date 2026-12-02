@@ -96,11 +96,22 @@ export function ArchitecturalRevealHero({
         className="absolute inset-0 z-0 overflow-hidden bg-[#080808]"
         style={{ contain: "layout paint style" }}
       >
+        {/* Immediate crisp first-frame poster while hero MP4 streams on cold cache */}
+        <Image
+          src="/hero-poster.jpg"
+          alt=""
+          fill
+          priority
+          sizes="100vw"
+          aria-hidden="true"
+          className="object-cover object-center pointer-events-none select-none"
+        />
+
         {/* Autoplaying, Looping, Muted Full-Viewport Hero Architectural Video */}
         <video
           ref={videoRef}
           id="bgHeroVideo"
-          className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-500 ${videoReady ? "opacity-100" : "opacity-0"
+          className={`relative z-[1] w-full h-full object-cover object-center transition-opacity duration-500 ${videoReady ? "opacity-100" : "opacity-0"
             }`}
           style={{
             transform: "translateZ(0)",
@@ -111,6 +122,7 @@ export function ArchitecturalRevealHero({
           loop
           muted
           playsInline
+          poster="/hero-poster.jpg"
           disablePictureInPicture
           disableRemotePlayback
           preload="auto"

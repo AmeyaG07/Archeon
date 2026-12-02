@@ -14,7 +14,12 @@ export const metadata: Metadata = {
   description:
     "ArcheOn Design Studio, led by Ar. Mandar Bhalekar, offers architecture, interior design, landscape architecture, 3D visualisation and turnkey execution.",
   icons: {
-    icon: "/favicon.ico",
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon.png", type: "image/png" },
+    ],
+    shortcut: "/favicon.ico",
+    apple: "/apple-icon.png",
   },
   applicationName: "ArcheOn Design Studio",
 };
@@ -33,6 +38,7 @@ export default function RootLayout({
   return (
     <html lang="en" className="bg-[#F2F0EB]">
       <head>
+        <link rel="preload" as="image" href="/hero-poster.jpg" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
           rel="preconnect"

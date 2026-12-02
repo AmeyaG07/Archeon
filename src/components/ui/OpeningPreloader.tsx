@@ -29,7 +29,7 @@ interface OpeningPreloaderProps {
 
 export function OpeningPreloader({
   forcePlay = false,
-  durationMs = 4200,
+  durationMs = 1800,
   onComplete,
 }: OpeningPreloaderProps = {}) {
   const isClient = useSyncExternalStore(
@@ -105,10 +105,10 @@ export function OpeningPreloader({
         if (progressTextRef.current) {
           progressTextRef.current.textContent = "100%";
         }
-        // Hold at 100% briefly (~600ms), then trigger exit transition
+        // Hold at 100% briefly (~200ms), then trigger exit transition
         exitTimer = setTimeout(() => {
           setIsExiting(true);
-        }, 600);
+        }, 200);
       }
     };
 
@@ -392,18 +392,18 @@ export function OpeningPreloader({
 
               {/* ========================================================= */}
               {/* LAYER 2: ILLUMINATED GLOWING WARM BRONZE LAYER (#D97724)   */}
-              {/* Animated clip-path from bottom to top over ~2.0s           */}
+              {/* GPU-composited opacity reveal                              */}
               {/* ========================================================= */}
               <motion.div
                 className="absolute inset-0 text-[#D97724] pointer-events-none"
                 style={{
-                  willChange: "clip-path",
+                  willChange: "opacity",
                 }}
-                initial={{ clipPath: "inset(100% 0% 0% 0%)" }}
-                animate={{ clipPath: "inset(0% 0% 0% 0%)" }}
+                initial={{ opacity: 0.12 }}
+                animate={{ opacity: 1 }}
                 transition={{
                   duration: durationMs / 1000,
-                  delay: 0.3,
+                  delay: 0.15,
                   ease: [0.22, 1, 0.36, 1],
                 }}
               >

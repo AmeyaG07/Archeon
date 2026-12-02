@@ -52,6 +52,12 @@ export function ClientCursorWrapper() {
     let dotY = -200;
     let rafId = 0;
 
+    const scheduleTick = () => {
+      if (!rafId) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
     const updateTargetState = (target: EventTarget | null) => {
       if (!(target instanceof HTMLElement)) {
         if (modeRef.current !== "default") {
@@ -125,6 +131,7 @@ export function ClientCursorWrapper() {
       }
 
       updateTargetState(e.target);
+      scheduleTick();
     };
 
     const handleDown = (e: PointerEvent) => {
@@ -152,6 +159,18 @@ export function ClientCursorWrapper() {
         dotRef.current.style.transform = `translate3d(${dotX}px, ${dotY}px, 0) translate(-50%, -50%)`;
       }
 
+      const settled =
+        !visibleRef.current ||
+        (Math.abs(targetX - ringX) < 0.08 &&
+          Math.abs(targetY - ringY) < 0.08 &&
+          Math.abs(targetX - dotX) < 0.08 &&
+          Math.abs(targetY - dotY) < 0.08);
+
+      if (settled) {
+        rafId = 0;
+        return;
+      }
+
       rafId = requestAnimationFrame(tick);
     };
 
@@ -159,7 +178,6 @@ export function ClientCursorWrapper() {
     window.addEventListener("pointerdown", handleDown, { passive: true });
     window.addEventListener("pointerup", handleUp, { passive: true });
     document.documentElement.addEventListener("mouseleave", handleLeave);
-    rafId = requestAnimationFrame(tick);
 
     return () => {
       cancelAnimationFrame(rafId);
@@ -199,7 +217,7 @@ export function ClientCursorWrapper() {
           style={{ transform: `scale(${scaleFactor})` }}
           className={`flex items-center justify-center rounded-full border transition-all duration-200 ease-out ${
             cursorMode === "labeled" && cursorLabel
-              ? "h-14 w-14 border-[#D4AF37]/85 bg-[#111111]/88 shadow-[0_8px_24px_rgba(0,0,0,0.45),0_0_14px_rgba(198,167,121,0.3)] backdrop-blur-md"
+              ? "h-14 w-14 border-[#D4AF37]/85 bg-[#111111]/92 shadow-[0_8px_24px_rgba(0,0,0,0.45),0_0_14px_rgba(198,167,121,0.3)]"
               : cursorMode === "interactive"
               ? "h-8 w-8 border-[#D4AF37]/80 bg-[#B68A4A]/12 shadow-[0_0_12px_rgba(198,167,121,0.28)]"
               : cursorMode === "text"
