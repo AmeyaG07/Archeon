@@ -8,6 +8,7 @@ services:
   - type: web
     name: archeon-backend
     runtime: docker
+    plan: free
     rootDir: backend
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
