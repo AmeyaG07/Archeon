@@ -2,13 +2,24 @@ package com.webui.backend.config;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.env.EnvironmentPostProcessor;
+import org.springframework.core.io.support.SpringFactoriesLoader;
 import org.springframework.mock.env.MockEnvironment;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class RenderDatabaseUrlPostProcessorTest {
 
     private final RenderDatabaseUrlPostProcessor processor = new RenderDatabaseUrlPostProcessor();
+
+    @Test
+    void registeredInSpringFactories() {
+        List<String> factoryNames = SpringFactoriesLoader.loadFactoryNames(
+                EnvironmentPostProcessor.class, getClass().getClassLoader());
+        assertTrue(factoryNames.contains(RenderDatabaseUrlPostProcessor.class.getName()));
+    }
 
     @Test
     void convertsRenderPostgresUrlWithoutExplicitPort() {
