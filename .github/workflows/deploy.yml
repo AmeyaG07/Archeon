@@ -1,0 +1,143 @@
+name: ARCHÉON CD — Deploy to Render & Vercel
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Deployment target'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - backend
+          - frontend
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # ==========================================
+  # 1. Enforce Full CI Gate Before Deployment
+  # ==========================================
+  ci-gate:
+    name: Run CI Gate
+    uses: ./.github/workflows/ci.yml
+
+  # ==========================================
+  # 2. Deploy Backend to Render (Spring Boot + PostgreSQL)
+  # ==========================================
+  deploy-backend-render:
+    name: Deploy Backend (Render)
+    runs-on: ubuntu-latest
+    needs: [ci-gate]
+    if: ${{ github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'backend' }}
+    environment:
+      name: production-backend
+
+    steps:
+      - name: Trigger Render Deploy Hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::warning::RENDER_DEPLOY_HOOK_URL secret is not configured. Skipping Render deployment trigger."
+            exit 0
+          fi
+          curl -fsSL -X POST --retry 3 --retry-delay 5 "$RENDER_DEPLOY_HOOK_URL"
+          echo "Triggered Render deployment successfully."
+
+      - name: Verify Render Backend Health
+        env:
+          RENDER_HEALTH_URL: ${{ secrets.RENDER_HEALTH_URL }}
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ] || [ -z "$RENDER_HEALTH_URL" ]; then
+            echo "::notice::RENDER_HEALTH_URL not configured; skipping post-deploy health verification."
+            exit 0
+          fi
+          # Allow initial deploy build + Spring Boot startup (up to ~5 minutes)
+          sleep 30
+          for i in $(seq 1 28); do
+            STATUS=$(curl -s -o /tmp/health.json -w "%{http_code}" "$RENDER_HEALTH_URL" || true)
+            if [ "$STATUS" = "200" ] && grep -q '"UP"' /tmp/health.json; then
+              echo "Render backend is healthy: $(cat /tmp/health.json)"
+              exit 0
+            fi
+            echo "Attempt $i/28: HTTP $STATUS — waiting 10s..."
+            sleep 10
+          done
+          echo "::error::Render backend failed to pass health check at $RENDER_HEALTH_URL"
+          exit 1
+
+  # ==========================================
+  # 3. Deploy Frontend to Vercel (Next.js 16)
+  # ==========================================
+  deploy-frontend-vercel:
+    name: Deploy Frontend (Vercel)
+    runs-on: ubuntu-latest
+    needs: [ci-gate, deploy-backend-render]
+    if: ${{ always() && needs.ci-gate.result == 'success' && (needs.deploy-backend-render.result == 'success' || needs.deploy-backend-render.result == 'skipped') && (github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'frontend') }}
+    environment:
+      name: production-frontend
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Deploy Frontend via Vercel CLI or Deploy Hook
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ]; then
+            npm install -g vercel@latest
+            vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+            vercel build --prod --token="$VERCEL_TOKEN"
+            DEPLOYED_URL=$(vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN")
+            echo "Deployed to Vercel: $DEPLOYED_URL"
+            echo "DEPLOYED_URL=$DEPLOYED_URL" >> $GITHUB_ENV
+          elif [ -n "$VERCEL_DEPLOY_HOOK_URL" ]; then
+            curl -fsSL -X POST --retry 3 --retry-delay 5 "$VERCEL_DEPLOY_HOOK_URL"
+            echo "Triggered Vercel Deploy Hook successfully."
+          else
+            echo "::warning::Neither VERCEL_TOKEN (+ ORG/PROJECT IDs) nor VERCEL_DEPLOY_HOOK_URL secret is configured. Skipping Vercel deployment."
+          fi
+
+      - name: Verify Frontend & Proxy Health
+        env:
+          FRONTEND_HEALTH_URL: ${{ secrets.FRONTEND_HEALTH_URL }}
+        run: |
+          TARGET_URL="${FRONTEND_HEALTH_URL:-}"
+          if [ -z "$TARGET_URL" ] && [ -n "${DEPLOYED_URL:-}" ]; then
+            TARGET_URL="${DEPLOYED_URL%/}/api/health"
+          fi
+          if [ -z "$TARGET_URL" ]; then
+            echo "::notice::No FRONTEND_HEALTH_URL or Vercel CLI URL set; skipping frontend proxy health check."
+            exit 0
+          fi
+          for i in $(seq 1 10); do
+            STATUS=$(curl -s -o /tmp/fe-health.json -w "%{http_code}" "$TARGET_URL" || true)
+            if [ "$STATUS" = "200" ]; then
+              echo "Frontend health/proxy check passed ($TARGET_URL): $(cat /tmp/fe-health.json)"
+              exit 0
+            fi
+            echo "Attempt $i/10: HTTP $STATUS — waiting 5s..."
+            sleep 5
+          done
+          echo "::error::Frontend health check failed at $TARGET_URL"
+          exit 1

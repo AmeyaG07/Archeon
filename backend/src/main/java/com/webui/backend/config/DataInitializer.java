@@ -99,9 +99,12 @@ public class DataInitializer implements CommandLineRunner {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @org.springframework.beans.factory.annotation.Value("${app.seed.enabled:true}")
+    private boolean seedEnabled = true;
+
     @Override
     public void run(String... args) throws Exception {
-        if (!isSeedingPermitted()) {
+        if (!seedEnabled || !isSeedingPermitted()) {
             return;
         }
 

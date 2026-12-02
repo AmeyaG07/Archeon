@@ -69,6 +69,39 @@ public class BusinessIdentityServiceAndSecurityTest {
     private AuditEventRepository auditEventRepository;
 
     @Autowired
+    private OperationalProjectRepository operationalProjectRepository;
+
+    @Autowired
+    private ProjectVendorAssignmentRepository projectVendorAssignmentRepository;
+
+    @Autowired
+    private ProjectPhaseRepository projectPhaseRepository;
+
+    @Autowired
+    private ProjectMilestoneRepository projectMilestoneRepository;
+
+    @Autowired
+    private ProjectTaskRepository projectTaskRepository;
+
+    @Autowired
+    private SiteUpdateRepository siteUpdateRepository;
+
+    @Autowired
+    private DocumentPermissionRepository documentPermissionRepository;
+
+    @Autowired
+    private DocumentVersionRepository documentVersionRepository;
+
+    @Autowired
+    private DocumentRepository documentRepository;
+
+    @Autowired
+    private InvoiceRepository invoiceRepository;
+
+    @Autowired
+    private VendorPaymentMethodRepository vendorPaymentMethodRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     private Authentication adminAuth;
@@ -82,6 +115,18 @@ public class BusinessIdentityServiceAndSecurityTest {
     void setUp() {
         billApprovalRepository.findByBillId("BILL-CLIENT-UUID-01").ifPresent(billApprovalRepository::delete);
         billApprovalRepository.findByBillId("BILL-CLIENT-REF-01").ifPresent(billApprovalRepository::delete);
+
+        documentPermissionRepository.deleteAll();
+        documentVersionRepository.deleteAll();
+        documentRepository.deleteAll();
+        invoiceRepository.deleteAll();
+        siteUpdateRepository.deleteAll();
+        projectTaskRepository.deleteAll();
+        projectMilestoneRepository.deleteAll();
+        projectPhaseRepository.deleteAll();
+        projectVendorAssignmentRepository.deleteAll();
+        operationalProjectRepository.deleteAll();
+        vendorPaymentMethodRepository.deleteAll();
 
         invitationRepository.deleteAll();
         clientRepository.deleteAll();

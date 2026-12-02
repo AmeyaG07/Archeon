@@ -283,6 +283,15 @@ public class ProductionBootstrapHardeningTest {
         CashSettlementRepository mockCashRepo = mock(CashSettlementRepository.class);
         PasswordEncoder mockEncoder = mock(PasswordEncoder.class);
         MakerCheckerApprovalService mockApprovalService = mock(MakerCheckerApprovalService.class);
+        when(mockApprovalService.initiateBillApproval(anyString(), any(), any(), any(), any(), anyString()))
+                .thenAnswer(inv -> com.webui.backend.model.BillApprovalEntity.builder()
+                        .billId(inv.getArgument(0))
+                        .amount(inv.getArgument(1))
+                        .vendorId(inv.getArgument(2))
+                        .clientId(inv.getArgument(3))
+                        .projectId(inv.getArgument(4))
+                        .initiatorId(inv.getArgument(5))
+                        .build());
         FinancialOperationsService mockFinancialOpsService = mock(FinancialOperationsService.class);
 
         MockEnvironment env = new MockEnvironment();
@@ -324,6 +333,15 @@ public class ProductionBootstrapHardeningTest {
         when(mockEncoder.encode(anyString())).thenReturn("hashed_pass");
 
         MakerCheckerApprovalService mockApprovalService = mock(MakerCheckerApprovalService.class);
+        when(mockApprovalService.initiateBillApproval(anyString(), any(), any(), any(), any(), anyString()))
+                .thenAnswer(inv -> com.webui.backend.model.BillApprovalEntity.builder()
+                        .billId(inv.getArgument(0))
+                        .amount(inv.getArgument(1))
+                        .vendorId(inv.getArgument(2))
+                        .clientId(inv.getArgument(3))
+                        .projectId(inv.getArgument(4))
+                        .initiatorId(inv.getArgument(5))
+                        .build());
         FinancialOperationsService mockFinancialOpsService = mock(FinancialOperationsService.class);
 
         MockEnvironment env = new MockEnvironment(); // empty active profiles = default

@@ -1,32 +1,26 @@
-name: ARCHÉON CI/CD Pipeline
+name: ARCHÉON CI Pipeline
 
 on:
-  push:
-    branches:
-      - main
-      - 'frontend/**'
   pull_request:
     branches:
       - main
-      - 'frontend/**'
+  workflow_call:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   # ==========================================
-  # 1. Backend Verification Job
+  # 1. Backend Verification Job (Compile, 229 Tests & JAR)
   # ==========================================
   backend-ci:
-    name: Backend CI (Spring Boot & Java 21)
+    name: Backend CI (Spring Boot & Tests)
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Set up Temurin JDK 21
         uses: actions/setup-java@v4
@@ -35,12 +29,24 @@ jobs:
           java-version: '21'
           cache: 'maven'
 
-      - name: Compile & Package Backend JAR
+      - name: Run Backend Test Suite
         working-directory: ./backend
-        run: mvn clean package -DskipTests -B
+        run: mvn clean test -B
+
+      - name: Package Backend JAR
+        working-directory: ./backend
+        run: mvn package -DskipTests -B
+
+      - name: Upload Surefire Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-surefire-reports
+          path: backend/target/surefire-reports
+          retention-days: 7
 
   # ==========================================
-  # 2. Frontend Verification Job
+  # 2. Frontend Verification Job (TypeScript & Next.js Build)
   # ==========================================
   frontend-ci:
     name: Frontend CI (Next.js & TypeScript)
@@ -49,8 +55,6 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Set up Node.js 20
         uses: actions/setup-node@v4
@@ -72,7 +76,7 @@ jobs:
           NODE_ENV: production
 
   # ==========================================
-  # 3. Docker Build Sanity Check
+  # 3. Docker Container Build Validation
   # ==========================================
   docker-build-check:
     name: Docker Build Validation
@@ -82,8 +86,6 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -94,7 +96,9 @@ jobs:
           context: ./backend
           file: ./backend/Dockerfile
           push: false
-          tags: archeon-backend:test
+          tags: archeon-backend:ci
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
 
       - name: Validate Frontend Dockerfile Build
         uses: docker/build-push-action@v5
@@ -102,4 +106,6 @@ jobs:
           context: .
           file: ./Dockerfile
           push: false
-          tags: archeon-frontend:test
+          tags: archeon-frontend:ci
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
