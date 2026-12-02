@@ -12,7 +12,8 @@ export function FooterCosmicCanvas() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    let animId: number;
+    let animId = 0;
+    let isVisible = false;
     let width = 0;
     let height = 0;
     let mouseX = -1000;
@@ -292,6 +293,11 @@ export function FooterCosmicCanvas() {
         c.draw();
       });
 
+      if (!isVisible || document.hidden) {
+        animId = 0;
+        return;
+      }
+
       // 2. Draw Stars
       stars.forEach((s) => {
         s.update();
@@ -307,10 +313,45 @@ export function FooterCosmicCanvas() {
       animId = requestAnimationFrame(render);
     };
 
-    render();
+    const startLoop = () => {
+      if (isVisible && !document.hidden && !animId) {
+        animId = requestAnimationFrame(render);
+      }
+    };
+
+    const stopLoop = () => {
+      if (animId) {
+        cancelAnimationFrame(animId);
+        animId = 0;
+      }
+    };
+
+    const visibilityObserver = new IntersectionObserver(
+      ([entry]) => {
+        isVisible = entry.isIntersecting;
+        if (isVisible) {
+          startLoop();
+        } else {
+          stopLoop();
+        }
+      },
+      { rootMargin: "200px 0px", threshold: 0.01 }
+    );
+    visibilityObserver.observe(canvas);
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        stopLoop();
+      } else {
+        startLoop();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
-      cancelAnimationFrame(animId);
+      stopLoop();
+      visibilityObserver.disconnect();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("resize", resize);
       if (parent) {
         parent.removeEventListener("mousemove", onMouseMove);

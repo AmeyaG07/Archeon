@@ -37,7 +37,7 @@ export function ServicesSection({
           video.pause();
         }
       },
-      { rootMargin: "200px 0px", threshold: 0.01 }
+      { rootMargin: "100px 0px", threshold: 0.01 }
     );
 
     observer.observe(section);
@@ -71,7 +71,9 @@ export function ServicesSection({
           loop
           muted={isMuted}
           playsInline
-          preload="metadata"
+          disablePictureInPicture
+          disableRemotePlayback
+          preload="none"
           style={{
             transform: "translateZ(0)",
             backfaceVisibility: "hidden",

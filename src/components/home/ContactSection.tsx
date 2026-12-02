@@ -1,9 +1,14 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { ArrowUpRight, MapPin, MoveUpRight } from "lucide-react";
 import { RevealText } from "@/components/motion/EditorialMotion";
-import { ArchitecturalGlobe } from "./ArchitecturalGlobe";
+
+const ArchitecturalGlobe = dynamic(
+  () => import("./ArchitecturalGlobe").then((mod) => mod.ArchitecturalGlobe),
+  { ssr: false }
+);
 import {
   DEFAULT_STUDIO_PROFILE,
   StudioProfileData,
@@ -19,13 +24,34 @@ export function ContactSection({
   onOpenConsultation,
 }: ContactSectionProps) {
   const [studioProfile, setStudioProfile] = useState<StudioProfileData>(DEFAULT_STUDIO_PROFILE);
+  const [shouldMountGlobe, setShouldMountGlobe] = useState(false);
+  const sectionRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     fetchPublicStudioProfile().then(setStudioProfile).catch(() => { });
   }, []);
 
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section || shouldMountGlobe) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setShouldMountGlobe(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "500px 0px", threshold: 0.01 }
+    );
+
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, [shouldMountGlobe]);
+
   return (
     <section
+      ref={sectionRef}
       id="contact"
       className="relative overflow-hidden bg-[#111111] py-20 lg:py-28 text-[#F2F0EB]"
     >
@@ -156,8 +182,8 @@ export function ContactSection({
           </div>
 
           {/* Right Column: Refined 3D Architectural Armillary Planetary Globe Showcase */}
-          <div className="lg:col-span-5 xl:col-span-5 w-full flex items-center justify-center">
-            <ArchitecturalGlobe />
+          <div className="lg:col-span-5 xl:col-span-5 w-full flex items-center justify-center min-h-[380px]">
+            {shouldMountGlobe && <ArchitecturalGlobe />}
           </div>
 
         </div>

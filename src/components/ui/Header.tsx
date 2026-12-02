@@ -169,8 +169,8 @@ export function Header({
     <>
       <header
         className={`fixed inset-x-0 top-0 z-50 transition-all duration-500 ease-out ${scrolled
-          ? "h-[70px] bg-[#0A0A0C]/92 border-b border-[#B68A4A]/25 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.55)]"
-          : "h-[80px] bg-gradient-to-b from-[#0A0A0A]/95 via-[#0E0E0E]/80 to-transparent border-b border-white/[0.08] backdrop-blur-md"
+          ? "h-[70px] bg-[#0A0A0C]/95 border-b border-[#B68A4A]/25 shadow-[0_8px_32px_rgba(0,0,0,0.55)]"
+          : "h-[80px] bg-gradient-to-b from-[#0A0A0A]/95 via-[#0E0E0E]/82 to-transparent border-b border-white/[0.08]"
           } text-[#F2F0EB]`}
       >
         {/* Subtle top architectural ambient gold accent line */}
@@ -256,9 +256,9 @@ export function Header({
               <button
                 type="button"
                 onClick={() => setPortalDropdownOpen((prev) => !prev)}
-                className={`inline-flex items-center gap-2.5 px-4.5 py-1.5 xl:px-5 xl:py-2 rounded-full border transition-all duration-300 font-['Outfit',sans-serif] text-[14px] xl:text-[15px] font-medium tracking-[0.08em] backdrop-blur-md cursor-pointer ${portalDropdownOpen
-                  ? "border-[#B68A4A] bg-[#B68A4A]/25 text-[#F2F0EB] shadow-[0_0_15px_rgba(182,138,74,0.35)]"
-                  : "border-[#B68A4A]/55 bg-[#B68A4A]/10 text-[#F2F0EB] hover:border-[#B68A4A] hover:bg-[#B68A4A]/20 hover:text-white"
+                className={`inline-flex items-center gap-2.5 px-4.5 py-1.5 xl:px-5 xl:py-2 rounded-full border transition-all duration-300 font-['Outfit',sans-serif] text-[14px] xl:text-[15px] font-medium tracking-[0.08em] cursor-pointer ${portalDropdownOpen
+                  ? "border-[#B68A4A] bg-[#1E1810]/90 text-[#F2F0EB] shadow-[0_0_15px_rgba(182,138,74,0.35)]"
+                  : "border-[#B68A4A]/55 bg-[#12100C]/80 text-[#F2F0EB] hover:border-[#B68A4A] hover:bg-[#1E1810]/85 hover:text-white"
                   }`}
               >
                 <span className="pointer-events-none">Portals</span>

@@ -30,7 +30,7 @@ export function ArchitecturalRevealHero({
 
     const ensurePlaying = () => {
       if (!isVisible || document.hidden) return;
-      if (video.ended || (video.duration > 0 && video.currentTime >= video.duration - 0.06)) {
+      if (video.ended) {
         video.currentTime = 0;
       }
       if (video.paused) {
@@ -92,21 +92,27 @@ export function ArchitecturalRevealHero({
       {/* =================================================================== */}
       {/* 1. FULL-BLEED BACKGROUND ARCHITECTURAL VIDEO LAYER                  */}
       {/* =================================================================== */}
-      <div className="absolute inset-0 z-0 overflow-hidden bg-[#080808]">
+      <div
+        className="absolute inset-0 z-0 overflow-hidden bg-[#080808]"
+        style={{ contain: "layout paint style" }}
+      >
         {/* Autoplaying, Looping, Muted Full-Viewport Hero Architectural Video */}
         <video
           ref={videoRef}
           id="bgHeroVideo"
-          className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-700 ${videoReady ? "opacity-100" : "opacity-0"
+          className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-500 ${videoReady ? "opacity-100" : "opacity-0"
             }`}
           style={{
             transform: "translateZ(0)",
             backfaceVisibility: "hidden",
+            willChange: "transform, opacity",
           }}
           autoPlay
           loop
           muted
           playsInline
+          disablePictureInPicture
+          disableRemotePlayback
           preload="auto"
           src="/archeon_cinematic_homepage.mp4"
           onCanPlay={handleVideoCanPlay}
@@ -263,7 +269,7 @@ export function ArchitecturalRevealHero({
           <button
             type="button"
             onClick={onOpenConsultation}
-            className="group relative w-full sm:w-auto inline-flex items-center justify-between sm:justify-center gap-4 px-7 py-3.5 sm:py-4 rounded-full bg-gradient-to-r from-[#C6A779]/25 via-[#B68A4A]/20 to-[#C8621E]/15 hover:from-[#C6A779]/40 hover:via-[#B68A4A]/30 hover:to-[#C8621E]/25 backdrop-blur-2xl border border-[#C6A779]/50 hover:border-[#C6A779] text-[#F2EFE9] font-['Outfit',sans-serif] text-[13px] sm:text-[13.5px] font-medium tracking-[0.12em] uppercase shadow-[inset_0_1px_1px_rgba(255,255,255,0.4),0_8px_32px_rgba(182,138,74,0.3)] hover:shadow-[inset_0_1px_1px_rgba(255,255,255,0.6),0_12px_40px_rgba(182,138,74,0.5)] transition-all duration-300 hover:scale-[1.02] active:scale-[0.98] cursor-pointer overflow-hidden"
+            className="group relative w-full sm:w-auto inline-flex items-center justify-between sm:justify-center gap-4 px-7 py-3.5 sm:py-4 rounded-full bg-[#15120E]/82 bg-gradient-to-r from-[#C6A779]/28 via-[#B68A4A]/22 to-[#C8621E]/18 hover:from-[#C6A779]/42 hover:via-[#B68A4A]/32 hover:to-[#C8621E]/28 border border-[#C6A779]/55 hover:border-[#C6A779] text-[#F2EFE9] font-['Outfit',sans-serif] text-[13px] sm:text-[13.5px] font-medium tracking-[0.12em] uppercase shadow-[inset_0_1px_1px_rgba(255,255,255,0.35),0_8px_28px_rgba(0,0,0,0.45)] hover:shadow-[inset_0_1px_1px_rgba(255,255,255,0.55),0_12px_36px_rgba(182,138,74,0.4)] transition-all duration-300 hover:scale-[1.02] active:scale-[0.98] cursor-pointer overflow-hidden"
           >
             {/* Shimmer light reflection effect */}
             <span className="absolute inset-0 w-1/2 h-full bg-gradient-to-r from-transparent via-white/25 to-transparent -skew-x-12 -translate-x-full group-hover:translate-x-[300%] transition-transform duration-1000 ease-out pointer-events-none" />
@@ -291,7 +297,7 @@ export function ArchitecturalRevealHero({
         </div>
 
         {/* Bottom-Right: ArcheOn Atelier Brand Seal & Logo Badge (Covering bottom-right video watermark) */}
-        <div className="relative z-20 self-start md:self-end flex items-center gap-3 px-4 py-2 rounded-full bg-black/85 backdrop-blur-2xl border border-[#B68A4A]/40 shadow-[0_12px_40px_rgba(0,0,0,0.85)]">
+        <div className="relative z-20 self-start md:self-end flex items-center gap-3 px-4 py-2 rounded-full bg-black/92 border border-[#B68A4A]/45 shadow-[0_12px_32px_rgba(0,0,0,0.85)]">
           <div className="relative w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center">
             <Image
               src="/brand-assets/logo-transparent.png"

@@ -1039,13 +1039,19 @@ export function VillaLumiereBackground({
     let currentL1Y = 0.0;
     let currentFocusShiftY = 0.0;
 
-    // --- ANIMATION LOOP ---
-    let animationFrameId: number;
+    // --- ANIMATION LOOP (Visibility-gated so offscreen WebGL uses 0% GPU/CPU) ---
+    let animationFrameId = 0;
+    let isVisible = true;
     const cycleTime = 0.4;
     let lastTime = performance.now();
     const startTime = performance.now();
+    let prevCallouts: CalloutState[] = [];
 
     function render() {
+      if (!isVisible || document.hidden) {
+        animationFrameId = 0;
+        return;
+      }
       animationFrameId = requestAnimationFrame(render);
 
       const now = performance.now();
@@ -1239,13 +1245,67 @@ export function VillaLumiereBackground({
         };
       });
 
-      setCallouts(nextCallouts);
+      const calloutsChanged =
+        prevCallouts.length !== nextCallouts.length ||
+        nextCallouts.some((next, idx) => {
+          const prev = prevCallouts[idx];
+          return (
+            !prev ||
+            prev.visible !== next.visible ||
+            prev.highlight !== next.highlight ||
+            Math.abs(prev.x - next.x) > 0.75 ||
+            Math.abs(prev.y - next.y) > 0.75
+          );
+        });
+
+      if (calloutsChanged) {
+        prevCallouts = nextCallouts;
+        setCallouts(nextCallouts);
+      }
 
       controls.update();
       renderer.render(scene, camera);
     }
 
-    render();
+    const startRenderLoop = () => {
+      if (isVisible && !document.hidden && !animationFrameId) {
+        lastTime = performance.now();
+        animationFrameId = requestAnimationFrame(render);
+      }
+    };
+
+    const stopRenderLoop = () => {
+      if (animationFrameId) {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = 0;
+      }
+    };
+
+    // Render one initial frame cleanly, then gate loop strictly to viewport visibility
+    controls.update();
+    renderer.render(scene, camera);
+
+    const visibilityObserver = new IntersectionObserver(
+      ([entry]) => {
+        isVisible = entry.isIntersecting;
+        if (isVisible) {
+          startRenderLoop();
+        } else {
+          stopRenderLoop();
+        }
+      },
+      { rootMargin: "150px 0px", threshold: 0.01 }
+    );
+    visibilityObserver.observe(container);
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        stopRenderLoop();
+      } else {
+        startRenderLoop();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     // Resize handling via ResizeObserver
     const resizeObserver = new ResizeObserver(() => {
@@ -1267,7 +1327,9 @@ export function VillaLumiereBackground({
     resizeObserver.observe(container);
 
     return () => {
-      cancelAnimationFrame(animationFrameId);
+      stopRenderLoop();
+      visibilityObserver.disconnect();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       canvas.removeEventListener("pointerdown", handlePointerDown);
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerUp);

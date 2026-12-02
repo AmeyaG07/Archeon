@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Compass, Sparkles, Layers, Box, CheckCircle2 } from "lucide-react";
 import { siteConfig } from "@/config/siteConfig";
@@ -21,6 +21,26 @@ const VillaLumiereBackground = dynamic(
 export function StudioSection() {
   const [activeTab, setActiveTab] = useState<"philosophy" | "approach" | "principles" | null>(null);
   const [hoveredTab, setHoveredTab] = useState<"philosophy" | "approach" | "principles" | null>(null);
+  const [shouldMountScene, setShouldMountScene] = useState(false);
+  const sectionRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section || shouldMountScene) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setShouldMountScene(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "500px 0px", threshold: 0.01 }
+    );
+
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, [shouldMountScene]);
 
   const timelineTabs = [
     {
@@ -39,11 +59,14 @@ export function StudioSection() {
 
   return (
     <section
+      ref={sectionRef}
       id="studio"
       className="relative overflow-hidden bg-[#F2F0EB] py-20 sm:py-28 md:py-36 scroll-mt-24 sm:scroll-mt-32"
     >
-      {/* 3D Villa Lumière Layer-Responsive Assembly Background */}
-      <VillaLumiereBackground activeTab={activeTab} hoveredTab={hoveredTab} />
+      {/* 3D Villa Lumière Layer-Responsive Assembly Background (Mounted when approaching viewport) */}
+      {shouldMountScene && (
+        <VillaLumiereBackground activeTab={activeTab} hoveredTab={hoveredTab} />
+      )}
 
       <div className="editorial-container relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
@@ -54,7 +77,7 @@ export function StudioSection() {
           <div className="lg:col-span-6 xl:col-span-5 relative">
             <div
               id="studio-editorial-panel"
-              className="rounded-3xl bg-[#F2F0EB]/92 backdrop-blur-xl p-4 xs:p-6 sm:p-9 md:p-11 border border-[#23211E]/10 shadow-[0_24px_50px_-16px_rgba(35,33,30,0.08)] transition-all duration-300"
+              className="rounded-3xl bg-[#F2F0EB]/96 p-4 xs:p-6 sm:p-9 md:p-11 border border-[#23211E]/10 shadow-[0_24px_50px_-16px_rgba(35,33,30,0.08)] transition-all duration-300"
             >
               
               {/* Main Architectural Statement Headline */}
