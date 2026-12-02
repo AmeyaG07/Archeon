@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -568,5 +569,23 @@ public class SecurityAndRbacIntegrationTest {
                         .header("Authorization", "Bearer " + checker2Token))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Bill is not in PENDING_PRIMARY status: PENDING_SECONDARY"));
+    }
+
+    @Test
+    @DisplayName("CORS-01: Preflight OPTIONS allows custom domain and Vercel origins")
+    void test_corsPreflight_allowsProductionOrigins() throws Exception {
+        for (String origin : List.of(
+                "https://www.archeonds.com",
+                "https://archeonds.com",
+                "https://archeon-six.vercel.app",
+                "https://archeon-preview-branch.vercel.app")) {
+            mockMvc.perform(options("/api/auth/login")
+                            .header("Origin", origin)
+                            .header("Access-Control-Request-Method", "POST")
+                            .header("Access-Control-Request-Headers", "content-type"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Access-Control-Allow-Origin", origin))
+                    .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
+        }
     }
 }
