@@ -31,7 +31,23 @@ public class JwtTokenProvider {
     private String expectedAudience;
 
     private SecretKey getSigningKey() {
-        byte[] keyBytes = Decoders.BASE64.decode(jwtSecret);
+        byte[] keyBytes;
+        try {
+            byte[] decoded = Decoders.BASE64.decode(jwtSecret);
+            if (decoded.length >= 32) {
+                keyBytes = decoded;
+            } else {
+                keyBytes = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(jwtSecret.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+        } catch (Exception e) {
+            try {
+                keyBytes = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(jwtSecret.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } catch (java.security.NoSuchAlgorithmException ex) {
+                throw new IllegalStateException("SHA-256 unavailable", ex);
+            }
+        }
         return Keys.hmacShaKeyFor(keyBytes);
     }
 
