@@ -38,7 +38,7 @@ export default function RootLayout({
   return (
     <html lang="en" className="bg-[#F2F0EB]">
       <head>
-        <link rel="preload" as="image" href="/hero-poster.jpg" />
+        <link rel="preload" as="image" href="/hero-poster.webp" type="image/webp" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
           rel="preconnect"

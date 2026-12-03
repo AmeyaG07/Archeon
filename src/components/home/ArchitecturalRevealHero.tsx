@@ -15,21 +15,53 @@ export function ArchitecturalRevealHero({
   const heroSectionRef = useRef<HTMLElement>(null);
 
   const [videoReady, setVideoReady] = useState(false);
+  const [videoTier, setVideoTier] = useState<"desktop" | "mobile" | null>(null);
 
-  // Play video when hero is visible in viewport; pause when offscreen to free hardware decoder
+  // Select optimal resolution stream without downloading both mobile and 1080p assets
+  useEffect(() => {
+    const conn = (
+      navigator as Navigator & {
+        connection?: { saveData?: boolean; effectiveType?: string };
+      }
+    ).connection;
+    const isConstrainedNetwork =
+      Boolean(conn?.saveData) ||
+      conn?.effectiveType === "slow-2g" ||
+      conn?.effectiveType === "2g" ||
+      conn?.effectiveType === "3g";
+    const isMobileViewport = window.innerWidth < 768;
+
+    setVideoTier(isMobileViewport || isConstrainedNetwork ? "mobile" : "desktop");
+  }, []);
+
+  // Buffer cleanly behind the 1080p poster and preloader; start playback once ready
   useEffect(() => {
     const video = videoRef.current;
     const section = heroSectionRef.current;
-    if (!video || !section) return;
+    if (!video || !section || !videoTier) return;
 
     let isVisible = true;
+    let bufferWaitTimer: ReturnType<typeof setTimeout> | undefined;
+    let preloaderSafetyTimer: ReturnType<typeof setTimeout> | undefined;
 
-    if (video.readyState >= 2) {
-      setVideoReady(true);
-    }
+    video.load();
 
-    const ensurePlaying = () => {
+    const hasEnoughBuffer = () => {
+      if (video.readyState >= 4) return true;
+      if (video.readyState >= 3 && video.buffered.length > 0) {
+        return video.buffered.end(video.buffered.length - 1) >= 1.8;
+      }
+      return false;
+    };
+
+    const isPreloaderBlocking = () =>
+      document.documentElement.dataset.archeonPreloader === "active";
+
+    const tryStartPlayback = (forcePlay = false) => {
       if (!isVisible || document.hidden) return;
+      if (isPreloaderBlocking() && !forcePlay) return;
+      if (!forcePlay && !hasEnoughBuffer()) return;
+
       if (video.ended) {
         video.currentTime = 0;
       }
@@ -40,11 +72,41 @@ export function ArchitecturalRevealHero({
       }
     };
 
+    const handleCanPlay = () => {
+      if (hasEnoughBuffer()) {
+        tryStartPlayback();
+        return;
+      }
+      if (!bufferWaitTimer) {
+        bufferWaitTimer = setTimeout(() => {
+          tryStartPlayback(true);
+        }, 900);
+      }
+    };
+
+    const handlePreloaderExit = () => {
+      if (preloaderSafetyTimer) {
+        clearTimeout(preloaderSafetyTimer);
+        preloaderSafetyTimer = undefined;
+      }
+      if (video.readyState >= 3) {
+        tryStartPlayback(hasEnoughBuffer());
+      } else {
+        handleCanPlay();
+      }
+    };
+
+    if (isPreloaderBlocking()) {
+      preloaderSafetyTimer = setTimeout(() => {
+        tryStartPlayback(true);
+      }, 2600);
+    }
+
     const observer = new IntersectionObserver(
       ([entry]) => {
         isVisible = entry.isIntersecting;
         if (isVisible) {
-          ensurePlaying();
+          tryStartPlayback(video.readyState >= 3);
         } else if (!video.paused) {
           video.pause();
         }
@@ -56,21 +118,33 @@ export function ArchitecturalRevealHero({
 
     const handleVisibility = () => {
       if (!document.hidden && isVisible) {
-        ensurePlaying();
+        tryStartPlayback(video.readyState >= 3);
       }
     };
 
-    video.addEventListener("canplay", ensurePlaying);
-    video.addEventListener("ended", ensurePlaying);
+    const handleCanPlayThrough = () => tryStartPlayback(true);
+    const handleProgress = () => tryStartPlayback();
+    const handleEnded = () => tryStartPlayback(true);
+
+    video.addEventListener("canplay", handleCanPlay);
+    video.addEventListener("canplaythrough", handleCanPlayThrough);
+    video.addEventListener("progress", handleProgress);
+    video.addEventListener("ended", handleEnded);
+    window.addEventListener("archeon:preloader-exit", handlePreloaderExit);
     document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
       observer.disconnect();
-      video.removeEventListener("canplay", ensurePlaying);
-      video.removeEventListener("ended", ensurePlaying);
+      if (bufferWaitTimer) clearTimeout(bufferWaitTimer);
+      if (preloaderSafetyTimer) clearTimeout(preloaderSafetyTimer);
+      video.removeEventListener("canplay", handleCanPlay);
+      video.removeEventListener("canplaythrough", handleCanPlayThrough);
+      video.removeEventListener("progress", handleProgress);
+      video.removeEventListener("ended", handleEnded);
+      window.removeEventListener("archeon:preloader-exit", handlePreloaderExit);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, []);
+  }, [videoTier]);
 
   const handleVideoCanPlay = useCallback(() => {
     setVideoReady(true);
@@ -96,9 +170,9 @@ export function ArchitecturalRevealHero({
         className="absolute inset-0 z-0 overflow-hidden bg-[#080808]"
         style={{ contain: "layout paint style" }}
       >
-        {/* Immediate crisp first-frame poster while hero MP4 streams on cold cache */}
+        {/* Immediate crisp 1080p first-frame poster while hero stream buffers cleanly */}
         <Image
-          src="/hero-poster.jpg"
+          src="/hero-poster.webp"
           alt=""
           fill
           priority
@@ -107,7 +181,7 @@ export function ArchitecturalRevealHero({
           className="object-cover object-center pointer-events-none select-none"
         />
 
-        {/* Autoplaying, Looping, Muted Full-Viewport Hero Architectural Video (WebM VP9 primary + Fast-Start MP4 fallback) */}
+        {/* Adaptive Hero Architectural Video (1080p 30fps on desktop, 720p lite on mobile/3G) */}
         <video
           ref={videoRef}
           id="bgHeroVideo"
@@ -118,19 +192,27 @@ export function ArchitecturalRevealHero({
             backfaceVisibility: "hidden",
             willChange: "transform, opacity",
           }}
-          autoPlay
           loop
           muted
           playsInline
-          poster="/hero-poster.jpg"
+          poster="/hero-poster.webp"
           disablePictureInPicture
           disableRemotePlayback
           preload="auto"
           onPlaying={handleVideoCanPlay}
           onCanPlayThrough={handleVideoCanPlay}
         >
-          <source src="/archeon_cinematic_homepage.webm" type="video/webm" />
-          <source src="/archeon_cinematic_homepage.mp4" type="video/mp4" />
+          {videoTier === "mobile" ? (
+            <>
+              <source src="/archeon_cinematic_homepage_mobile.webm" type="video/webm" />
+              <source src="/archeon_cinematic_homepage_mobile.mp4" type="video/mp4" />
+            </>
+          ) : videoTier === "desktop" ? (
+            <>
+              <source src="/archeon_cinematic_homepage.webm" type="video/webm" />
+              <source src="/archeon_cinematic_homepage.mp4" type="video/mp4" />
+            </>
+          ) : null}
         </video>
 
         {/* Refined Architectural Scrim: Rich left-to-right gradient fade ensuring supreme typography legibility */}

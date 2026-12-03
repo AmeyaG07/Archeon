@@ -144,15 +144,19 @@ export function OpeningPreloader({
     }
   }, [isExiting, isDismissed, onComplete]);
 
-  // Lock body scroll while preloader is active
+  // Lock body scroll while preloader is active and signal readiness on exit
   useEffect(() => {
     if (shouldPlay && !isDismissed && !isExiting) {
       document.body.style.overflow = "hidden";
+      document.documentElement.dataset.archeonPreloader = "active";
     } else {
       document.body.style.overflow = "";
+      delete document.documentElement.dataset.archeonPreloader;
+      window.dispatchEvent(new Event("archeon:preloader-exit"));
     }
     return () => {
       document.body.style.overflow = "";
+      delete document.documentElement.dataset.archeonPreloader;
     };
   }, [shouldPlay, isDismissed, isExiting]);
 
