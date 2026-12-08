@@ -38,6 +38,13 @@ public class RenderDatabaseUrlPostProcessor implements EnvironmentPostProcessor,
         }
 
         String trimmed = databaseUrl.trim();
+        if (trimmed.startsWith("psql ")) {
+            trimmed = trimmed.substring(5).trim();
+        }
+        if ((trimmed.startsWith("'") && trimmed.endsWith("'")) ||
+                (trimmed.startsWith("\"") && trimmed.endsWith("\""))) {
+            trimmed = trimmed.substring(1, trimmed.length() - 1).trim();
+        }
         if (!trimmed.startsWith("postgres://") && !trimmed.startsWith("postgresql://")) {
             return;
         }
@@ -54,7 +61,7 @@ public class RenderDatabaseUrlPostProcessor implements EnvironmentPostProcessor,
             int port = uri.getPort() > 0 ? uri.getPort() : 5432;
             String path = uri.getPath() != null ? uri.getPath() : "";
             String dbName = path.startsWith("/") ? path.substring(1) : path;
-            String query = StringUtils.hasText(uri.getRawQuery()) ? "?" + uri.getRawQuery() : "";
+            String query = buildJdbcQuery(host, uri.getRawQuery());
 
             String jdbcUrl = "jdbc:postgresql://" + host + ":" + port + "/" + dbName + query;
             Map<String, Object> props = new HashMap<>();
@@ -80,5 +87,40 @@ public class RenderDatabaseUrlPostProcessor implements EnvironmentPostProcessor,
         } catch (IllegalArgumentException ignored) {
             // Fall through cleanly if DATABASE_URL cannot be parsed as URI
         }
+    }
+
+    private String buildJdbcQuery(String host, String rawQuery) {
+        StringBuilder sb = new StringBuilder();
+        boolean hasSslMode = false;
+
+        if (StringUtils.hasText(rawQuery)) {
+            for (String param : rawQuery.split("&")) {
+                if (!StringUtils.hasText(param)) {
+                    continue;
+                }
+                int eqIdx = param.indexOf('=');
+                String key = eqIdx >= 0 ? param.substring(0, eqIdx) : param;
+                // libpq-specific channel_binding param is not a standard pgjdbc property
+                if ("channel_binding".equalsIgnoreCase(key)) {
+                    continue;
+                }
+                if ("sslmode".equalsIgnoreCase(key)) {
+                    hasSslMode = true;
+                }
+                if (sb.length() > 0) {
+                    sb.append('&');
+                }
+                sb.append(param);
+            }
+        }
+
+        if (!hasSslMode && host.toLowerCase().endsWith(".neon.tech")) {
+            if (sb.length() > 0) {
+                sb.append('&');
+            }
+            sb.append("sslmode=require");
+        }
+
+        return sb.length() > 0 ? "?" + sb : "";
     }
 }

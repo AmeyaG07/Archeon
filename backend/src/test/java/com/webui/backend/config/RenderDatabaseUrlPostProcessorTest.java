@@ -59,4 +59,30 @@ class RenderDatabaseUrlPostProcessorTest {
         assertEquals("jdbc:postgresql://custom-host:5432/custom_db",
                 env.getProperty("SPRING_DATASOURCE_URL"));
     }
+
+    @Test
+    void convertsNeonConnectionStringAndPsqlSnippetCleanly() {
+        MockEnvironment env = new MockEnvironment();
+        env.setProperty("DATABASE_URL",
+                "psql 'postgresql://neondb_owner:npg_Secret123@ep-quiet-pine-1234.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require'");
+
+        processor.postProcessEnvironment(env, new SpringApplication());
+
+        assertEquals("jdbc:postgresql://ep-quiet-pine-1234.ap-southeast-1.aws.neon.tech:5432/neondb?sslmode=require",
+                env.getProperty("SPRING_DATASOURCE_URL"));
+        assertEquals("neondb_owner", env.getProperty("SPRING_DATASOURCE_USERNAME"));
+        assertEquals("npg_Secret123", env.getProperty("SPRING_DATASOURCE_PASSWORD"));
+    }
+
+    @Test
+    void appendsSslModeRequireAutomaticallyForNeonHosts() {
+        MockEnvironment env = new MockEnvironment();
+        env.setProperty("DATABASE_URL",
+                "postgresql://neondb_owner:npg_Secret@ep-quiet-pine-1234.us-east-1.aws.neon.tech/neondb");
+
+        processor.postProcessEnvironment(env, new SpringApplication());
+
+        assertEquals("jdbc:postgresql://ep-quiet-pine-1234.us-east-1.aws.neon.tech:5432/neondb?sslmode=require",
+                env.getProperty("SPRING_DATASOURCE_URL"));
+    }
 }

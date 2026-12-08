@@ -1,9 +1,3 @@
-databases:
-  - name: archeon-db
-    databaseName: archeon_db
-    user: archeon_user
-    plan: free
-
 services:
   - type: web
     name: archeon-backend
@@ -14,10 +8,9 @@ services:
     healthCheckPath: /api/health
     autoDeploy: true
     envVars:
+      # Lifetime-free external Neon PostgreSQL direct URL (postgresql://...?sslmode=require)
       - key: DATABASE_URL
-        fromDatabase:
-          name: archeon-db
-          property: connectionString
+        sync: false
       - key: APP_JWT_SECRET
         sync: false
       - key: APP_ENCRYPTION_SECRET
