@@ -52,6 +52,7 @@ const VendorPortalModal = dynamic(
 
 import { AudioProvider } from "@/providers/AudioProvider";
 import { SmoothScroll } from "@/providers/SmoothScroll";
+import { resolveApiBaseUrl } from "@/lib/api";
 
 import {
   siteConfig,
@@ -82,7 +83,7 @@ export default function Home() {
     useState<PortfolioProject[]>(siteConfig.projects);
 
   useEffect(() => {
-    fetch("/api/projects")
+    fetch(`${resolveApiBaseUrl()}/api/projects`)
       .then((res) => {
         if (!res.ok) throw new Error("Failed to fetch");
         return res.json();

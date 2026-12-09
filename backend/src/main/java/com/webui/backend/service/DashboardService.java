@@ -20,7 +20,9 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -41,19 +43,18 @@ public class DashboardService {
 
     @Transactional(readOnly = true)
     public DashboardDto.AdminDashboardResponse getAdminDashboard() {
-        long activeProjects = projectRepository.findAll().stream()
+        List<OperationalProjectEntity> allProjects = projectRepository.findAll();
+        long activeProjects = allProjects.stream()
                 .filter(p -> !"COMPLETED".equalsIgnoreCase(p.getStatus()) && !"ARCHIVED".equalsIgnoreCase(p.getStatus()))
                 .count();
 
-        long completedProjects = projectRepository.findAll().stream()
+        long completedProjects = allProjects.stream()
                 .filter(p -> "COMPLETED".equalsIgnoreCase(p.getStatus()))
                 .count();
 
         long totalClients = clientRepository.count();
         long totalVendors = vendorRepository.count();
-        long newLeads = leadRepository.findAll().stream()
-                .filter(l -> "NEW".equalsIgnoreCase(l.getStatus()))
-                .count();
+        long newLeads = leadRepository.countByStatusIgnoreCase("NEW");
 
         long pendingApprovals = billApprovalRepository.countByStatusIn(
                 Arrays.asList("PENDING_PRIMARY", "PENDING_SECONDARY")
@@ -62,11 +63,11 @@ public class DashboardService {
         long pendingCashSettlements = cashSettlementRepository.countByCounterpartyStatus("PENDING_COUNTERPARTY_ACK")
                 + cashSettlementRepository.countByFinanceApprovalStatus("PENDING_FINANCE_REVIEW");
 
-        // Compute Receivables & Aging from Invoices
+        // Compute Receivables & Aging directly from open Invoices
         LocalDate today = LocalDate.now();
-        List<InvoiceEntity> openInvoices = invoiceRepository.findAll().stream()
-                .filter(i -> "ISSUED".equalsIgnoreCase(i.getStatus()) || "PARTIALLY_PAID".equalsIgnoreCase(i.getStatus()))
-                .collect(Collectors.toList());
+        List<InvoiceEntity> openInvoices = invoiceRepository.findByStatusIn(
+                Arrays.asList("ISSUED", "PARTIALLY_PAID")
+        );
 
         BigDecimal totalReceivables = BigDecimal.ZERO;
         BigDecimal overdueReceivables = BigDecimal.ZERO;
@@ -101,7 +102,8 @@ public class DashboardService {
                 .daysOver60(daysOver60)
                 .build();
 
-        // Recent Activity Stream (last 10 events)
+        // Recent Activity Stream (last 10 events) with request-scoped party-name cache
+        Map<String, String> partyNameCache = new HashMap<>();
         List<AuditEventEntity> events = auditEventRepository.findAllByOrderByTimestampDesc(PageRequest.of(0, 10)).getContent();
         List<DashboardDto.ActivityEventSummary> activitySummaries = events.stream()
                 .map(e -> {
@@ -109,8 +111,8 @@ public class DashboardService {
                     if ("CashSettlement".equalsIgnoreCase(e.getEntityName()) && e.getEntityId() != null) {
                         CashSettlementEntity cs = cashSettlementRepository.findBySettlementRef(e.getEntityId()).orElse(null);
                         if (cs != null) {
-                            String initiatorLabel = resolvePartyName(cs.getInitiatorId());
-                            String counterpartyLabel = resolvePartyName(cs.getCounterpartyId());
+                            String initiatorLabel = resolvePartyNameCached(cs.getInitiatorId(), partyNameCache);
+                            String counterpartyLabel = resolvePartyNameCached(cs.getCounterpartyId(), partyNameCache);
                             String curr = "INR".equalsIgnoreCase(cs.getCurrency()) || cs.getCurrency() == null ? "₹" : cs.getCurrency() + " ";
                             summary = String.format("%s%,.0f — Initiated by %s to %s",
                                     curr,
@@ -144,6 +146,13 @@ public class DashboardService {
                 .aging(aging)
                 .recentActivities(activitySummaries)
                 .build();
+    }
+
+    private String resolvePartyNameCached(String partyRef, Map<String, String> cache) {
+        if (partyRef == null || partyRef.isBlank()) {
+            return "Unknown";
+        }
+        return cache.computeIfAbsent(partyRef, this::resolvePartyName);
     }
 
     private String resolvePartyName(String partyRef) {
@@ -200,7 +209,7 @@ public class DashboardService {
         String clientRef = resolvedClient != null ? resolvedClient.getClientReference() : "CLI-N/A";
 
         List<OperationalProjectEntity> projects = resolvedClient != null
-                ? projectRepository.findAll().stream().filter(p -> p.getClientId() != null && p.getClientId().equals(resolvedClient.getId())).collect(Collectors.toList())
+                ? projectRepository.findByClientIdOrderByCreatedAtDesc(resolvedClient.getId())
                 : new ArrayList<>();
 
         List<DashboardDto.ClientProjectSummary> projectSummaries = projects.stream()

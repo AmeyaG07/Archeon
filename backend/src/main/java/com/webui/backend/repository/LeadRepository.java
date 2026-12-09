@@ -11,4 +11,5 @@ import java.util.UUID;
 public interface LeadRepository extends JpaRepository<LeadEntity, UUID> {
     List<LeadEntity> findAllByOrderByCreatedAtDesc();
     List<LeadEntity> findByServiceDisciplineOrderByCreatedAtDesc(String serviceDiscipline);
+    long countByStatusIgnoreCase(String status);
 }

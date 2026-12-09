@@ -92,6 +92,7 @@ public class RenderDatabaseUrlPostProcessor implements EnvironmentPostProcessor,
     private String buildJdbcQuery(String host, String rawQuery) {
         StringBuilder sb = new StringBuilder();
         boolean hasSslMode = false;
+        boolean hasReWriteBatchedInserts = false;
 
         if (StringUtils.hasText(rawQuery)) {
             for (String param : rawQuery.split("&")) {
@@ -107,6 +108,9 @@ public class RenderDatabaseUrlPostProcessor implements EnvironmentPostProcessor,
                 if ("sslmode".equalsIgnoreCase(key)) {
                     hasSslMode = true;
                 }
+                if ("reWriteBatchedInserts".equalsIgnoreCase(key)) {
+                    hasReWriteBatchedInserts = true;
+                }
                 if (sb.length() > 0) {
                     sb.append('&');
                 }
@@ -114,11 +118,19 @@ public class RenderDatabaseUrlPostProcessor implements EnvironmentPostProcessor,
             }
         }
 
-        if (!hasSslMode && host.toLowerCase().endsWith(".neon.tech")) {
-            if (sb.length() > 0) {
-                sb.append('&');
+        if (host.toLowerCase().endsWith(".neon.tech")) {
+            if (!hasSslMode) {
+                if (sb.length() > 0) {
+                    sb.append('&');
+                }
+                sb.append("sslmode=require");
             }
-            sb.append("sslmode=require");
+            if (!hasReWriteBatchedInserts) {
+                if (sb.length() > 0) {
+                    sb.append('&');
+                }
+                sb.append("reWriteBatchedInserts=true");
+            }
         }
 
         return sb.length() > 0 ? "?" + sb : "";

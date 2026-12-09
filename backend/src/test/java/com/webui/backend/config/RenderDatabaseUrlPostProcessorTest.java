@@ -68,7 +68,7 @@ class RenderDatabaseUrlPostProcessorTest {
 
         processor.postProcessEnvironment(env, new SpringApplication());
 
-        assertEquals("jdbc:postgresql://ep-quiet-pine-1234.ap-southeast-1.aws.neon.tech:5432/neondb?sslmode=require",
+        assertEquals("jdbc:postgresql://ep-quiet-pine-1234.ap-southeast-1.aws.neon.tech:5432/neondb?sslmode=require&reWriteBatchedInserts=true",
                 env.getProperty("SPRING_DATASOURCE_URL"));
         assertEquals("neondb_owner", env.getProperty("SPRING_DATASOURCE_USERNAME"));
         assertEquals("npg_Secret123", env.getProperty("SPRING_DATASOURCE_PASSWORD"));
@@ -82,7 +82,7 @@ class RenderDatabaseUrlPostProcessorTest {
 
         processor.postProcessEnvironment(env, new SpringApplication());
 
-        assertEquals("jdbc:postgresql://ep-quiet-pine-1234.us-east-1.aws.neon.tech:5432/neondb?sslmode=require",
+        assertEquals("jdbc:postgresql://ep-quiet-pine-1234.us-east-1.aws.neon.tech:5432/neondb?sslmode=require&reWriteBatchedInserts=true",
                 env.getProperty("SPRING_DATASOURCE_URL"));
     }
 }

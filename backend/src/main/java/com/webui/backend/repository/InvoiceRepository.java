@@ -32,6 +32,8 @@ public interface InvoiceRepository extends JpaRepository<InvoiceEntity, UUID> {
 
     List<InvoiceEntity> findByStatus(String status);
 
+    List<InvoiceEntity> findByStatusIn(java.util.Collection<String> statuses);
+
     @Query("SELECT COUNT(i) FROM InvoiceEntity i")
     long countTotalInvoices();
 

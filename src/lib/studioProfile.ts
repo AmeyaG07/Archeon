@@ -1,3 +1,5 @@
+import { resolveApiBaseUrl } from "./api";
+
 export interface StudioOffice {
   id: string;
   label: string;
@@ -65,7 +67,7 @@ export function getOfficeMapsHref(office: StudioOffice): string {
 
 export async function fetchPublicStudioProfile(): Promise<StudioProfileData> {
   try {
-    const res = await fetch("/api/studio-profile");
+    const res = await fetch(`${resolveApiBaseUrl()}/api/studio-profile`);
     if (!res.ok) return DEFAULT_STUDIO_PROFILE;
     const data = await res.json();
     return {
