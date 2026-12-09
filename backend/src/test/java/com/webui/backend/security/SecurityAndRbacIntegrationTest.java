@@ -588,4 +588,14 @@ public class SecurityAndRbacIntegrationTest {
                     .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
         }
     }
+
+    @Test
+    @DisplayName("HEALTH-01: Public GET and HEAD /api/health succeed without auth for uptime monitors")
+    void test_healthEndpoint_allowsGetAndHeadAnonymously() throws Exception {
+        mockMvc.perform(get("/api/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+        mockMvc.perform(head("/api/health"))
+                .andExpect(status().isOk());
+    }
 }

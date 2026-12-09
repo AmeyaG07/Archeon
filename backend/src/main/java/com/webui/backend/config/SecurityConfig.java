@@ -101,6 +101,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // 1. Explicitly Public Read & Auth Endpoints
                         .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
+                        .requestMatchers(HttpMethod.HEAD, "/api/health").permitAll()
                         .requestMatchers("/api/auth/login", "/api/auth/refresh", "/error").permitAll()
                         .requestMatchers("/api/auth/logout", "/api/auth/logout-all", "/api/auth/sessions/**").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/invitations/accept").permitAll()
