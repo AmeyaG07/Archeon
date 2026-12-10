@@ -450,6 +450,42 @@ public class UserService {
         return toSummary(saved);
     }
 
+    @Transactional
+    public void deleteTeamMember(Long userId, Authentication auth) {
+        if (auth == null || !isAdmin(auth.getAuthorities())) {
+            throw new AccessDeniedException("Only studio administrators can delete team profiles");
+        }
+
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
+
+        if (auth.getName().equals(user.getUsername())) {
+            throw new IllegalStateException("Security Invariant Violation: Administrators cannot delete their own account.");
+        }
+
+        if ("ROLE_CLIENT".equals(user.getRole()) || "ROLE_VENDOR".equals(user.getRole())) {
+            throw new IllegalArgumentException("Client and Vendor accounts must be deleted from their respective directories.");
+        }
+
+        String deletedUsername = user.getUsername();
+        String deletedRole = user.getRole();
+
+        tokenRevocationService.revokeAllForUser(deletedUsername);
+        refreshTokenRepository.deleteAllByUsername(deletedUsername);
+        userRepository.delete(user);
+        userRepository.flush();
+
+        auditEventRepository.save(AuditEventEntity.builder()
+                .actorId(auth.getName())
+                .actorRole("ADMIN")
+                .action("USER_DELETED")
+                .entityName("User")
+                .entityId(userId.toString())
+                .detailsJson(String.format("{\"username\": \"%s\", \"role\": \"%s\"}",
+                        deletedUsername, deletedRole))
+                .build());
+    }
+
     private String normalizeRole(String rawRole) {
         if (!StringUtils.hasText(rawRole)) {
             throw new IllegalArgumentException("Role is required");

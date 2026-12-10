@@ -28,6 +28,7 @@ import java.util.stream.Collectors;
 public class VendorService {
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    public static final String DEFAULT_VENDOR_PASSWORD = "Password123!";
 
     private static final Set<String> ALLOWED_CATEGORIES = Set.of(
             "CARPENTRY", "ELECTRICAL", "CIVIL_WORK", "HVAC", "PLUMBING",
@@ -120,10 +121,45 @@ public class VendorService {
     }
 
     private VendorResponse toResponse(VendorEntity entity) {
-        return toResponse(entity, null);
+        return toResponse(entity, null, null, null, null);
     }
 
     private VendorResponse toResponse(VendorEntity entity, Authentication auth) {
+        return toResponse(entity, auth, null, null, null);
+    }
+
+    private String generateUniqueVendorUsername(String email, String businessName, String contactPerson, String vendorReference) {
+        String rawBase = "";
+        if (StringUtils.hasText(email) && email.contains("@")) {
+            rawBase = email.substring(0, email.indexOf('@'));
+        } else if (StringUtils.hasText(businessName)) {
+            rawBase = businessName;
+        } else if (StringUtils.hasText(contactPerson)) {
+            rawBase = contactPerson;
+        }
+        String sanitized = rawBase.toLowerCase()
+                .replaceAll("[^a-z0-9_]+", "_")
+                .replaceAll("^_+|_+$", "");
+        if (sanitized.length() < 3) {
+            sanitized = vendorReference.toLowerCase().replaceAll("[^a-z0-9_]+", "_");
+        }
+
+        String candidate = sanitized;
+        int suffix = 2;
+        while (userRepository.existsByUsername(candidate)) {
+            candidate = sanitized + "_" + suffix;
+            suffix++;
+        }
+        return candidate;
+    }
+
+    private VendorResponse toResponse(
+            VendorEntity entity,
+            Authentication auth,
+            String portalUsername,
+            String defaultUsername,
+            String defaultPassword
+    ) {
         if (entity == null) {
             return null;
         }
@@ -154,6 +190,9 @@ public class VendorService {
                 .bankDetailsJson(bankDetailsJson)
                 .status(entity.getStatus())
                 .portalAccess(entity.getPortalAccess())
+                .portalUsername(portalUsername)
+                .defaultUsername(defaultUsername)
+                .defaultPassword(defaultPassword)
                 .notes(entity.getNotes())
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())
@@ -173,9 +212,6 @@ public class VendorService {
         if (!StringUtils.hasText(req.getContactPerson())) {
             throw new IllegalArgumentException("Contact person is mandatory");
         }
-        if (!StringUtils.hasText(req.getEmail())) {
-            throw new IllegalArgumentException("Email is mandatory");
-        }
         if (!StringUtils.hasText(req.getPhone())) {
             throw new IllegalArgumentException("Phone number is mandatory");
         }
@@ -189,7 +225,10 @@ public class VendorService {
                     ". Allowed categories: " + ALLOWED_CATEGORIES);
         }
 
-        if (vendorRepository.existsByEmail(req.getEmail().trim().toLowerCase())) {
+        String cleanEmail = StringUtils.hasText(req.getEmail())
+                ? req.getEmail().trim().toLowerCase()
+                : null;
+        if (cleanEmail != null && vendorRepository.existsByEmail(cleanEmail)) {
             throw new IllegalArgumentException("A vendor with this email already exists: " + req.getEmail());
         }
 
@@ -205,7 +244,7 @@ public class VendorService {
                 .vendorReference(ref)
                 .businessName(req.getBusinessName().trim())
                 .contactPerson(req.getContactPerson().trim())
-                .email(req.getEmail().trim().toLowerCase())
+                .email(cleanEmail)
                 .phone(req.getPhone().trim())
                 .category(categoryUpper)
                 .location(req.getLocation())
@@ -214,11 +253,44 @@ public class VendorService {
                 .bankDetailsJson(req.getBankDetailsJson())
                 .notes(req.getNotes())
                 .status("ACTIVE")
-                .portalAccess("NOT_INVITED")
+                .portalAccess("ACTIVE")
                 .createdAt(LocalDateTime.now())
                 .build();
 
         VendorEntity saved = vendorRepository.save(vendor);
+
+        String defaultUsername = null;
+        String defaultPassword = null;
+        Optional<UserEntity> existingEmailUser = cleanEmail != null
+                ? userRepository.findByEmail(cleanEmail)
+                : Optional.empty();
+        if (existingEmailUser.isEmpty()) {
+            defaultUsername = generateUniqueVendorUsername(cleanEmail, saved.getBusinessName(), saved.getContactPerson(), ref);
+            defaultPassword = DEFAULT_VENDOR_PASSWORD;
+            UserEntity portalUser = UserEntity.builder()
+                    .username(defaultUsername)
+                    .password(passwordEncoder.encode(defaultPassword))
+                    .role("ROLE_VENDOR")
+                    .email(cleanEmail)
+                    .fullName(saved.getContactPerson())
+                    .phone(saved.getPhone())
+                    .vendorId(saved.getId())
+                    .status("ACTIVE")
+                    .enabled(true)
+                    .tokenVersion(0L)
+                    .build();
+            userRepository.save(portalUser);
+        } else {
+            UserEntity existingUser = existingEmailUser.get();
+            if ("ROLE_VENDOR".equals(existingUser.getRole()) && existingUser.getVendorId() == null) {
+                existingUser.setVendorId(saved.getId());
+                userRepository.save(existingUser);
+                defaultUsername = existingUser.getUsername();
+            } else {
+                saved.setPortalAccess("NOT_INVITED");
+                saved = vendorRepository.save(saved);
+            }
+        }
 
         auditEventRepository.save(AuditEventEntity.builder()
                 .actorId(auth.getName())
@@ -226,10 +298,11 @@ public class VendorService {
                 .action("VENDOR_CREATED")
                 .entityName("Vendor")
                 .entityId(saved.getId().toString())
-                .detailsJson(String.format("{\"reference\": \"%s\", \"business\": \"%s\"}", ref, saved.getBusinessName()))
+                .detailsJson(String.format("{\"reference\": \"%s\", \"business\": \"%s\", \"portalUsername\": \"%s\"}",
+                        ref, saved.getBusinessName(), defaultUsername != null ? defaultUsername : ""))
                 .build());
 
-        return toResponse(saved, auth);
+        return toResponse(saved, auth, defaultUsername, defaultUsername, defaultPassword);
     }
 
     @Transactional(readOnly = true)
@@ -319,8 +392,14 @@ public class VendorService {
         if (!isInternalStaff(auth.getAuthorities())) {
             throw new AccessDeniedException("Only studio administrators and staff can view full vendor roster");
         }
+        Map<UUID, String> usernameByVendorId = new HashMap<>();
+        for (UserEntity u : userRepository.findByRole("ROLE_VENDOR")) {
+            if (u.getVendorId() != null) {
+                usernameByVendorId.putIfAbsent(u.getVendorId(), u.getUsername());
+            }
+        }
         return vendorRepository.findAllByOrderByCreatedAtDesc().stream()
-                .map(v -> toResponse(v, auth))
+                .map(v -> toResponse(v, auth, usernameByVendorId.get(v.getId()), null, null))
                 .collect(Collectors.toList());
     }
 
@@ -430,6 +509,10 @@ public class VendorService {
         VendorEntity vendor = vendorRepository.findById(vendorId)
                 .orElseThrow(() -> new IllegalArgumentException("Vendor not found: " + vendorId));
 
+        if (!StringUtils.hasText(vendor.getEmail())) {
+            throw new IllegalArgumentException("Vendor does not have an email address. Use their default portal username and password instead.");
+        }
+
         InviteUserRequest inviteReq = InviteUserRequest.builder()
                 .email(vendor.getEmail())
                 .recipientName(vendor.getBusinessName())
@@ -468,6 +551,7 @@ public class VendorService {
             user.setStatus("DELETED");
             refreshTokenRepository.revokeAllForUser(user.getUsername());
             tokenRevocationService.revokeAllForUser(user.getUsername());
+            refreshTokenRepository.deleteAllByUsername(user.getUsername());
             userRepository.delete(user);
         }
 
@@ -479,7 +563,9 @@ public class VendorService {
                 .action("VENDOR_DELETED")
                 .entityName("Vendor")
                 .entityId(vendorId.toString())
-                .detailsJson(String.format("{\"reference\": \"%s\", \"email\": \"%s\"}", vendor.getVendorReference(), vendor.getEmail()))
+                .detailsJson(String.format("{\"reference\": \"%s\", \"email\": \"%s\"}",
+                        vendor.getVendorReference(),
+                        vendor.getEmail() != null ? vendor.getEmail() : ""))
                 .build());
     }
 
@@ -493,7 +579,9 @@ public class VendorService {
 
         String username = org.springframework.util.StringUtils.hasText(req.getUsername())
                 ? req.getUsername().trim()
-                : vendor.getEmail();
+                : (org.springframework.util.StringUtils.hasText(vendor.getEmail())
+                        ? vendor.getEmail()
+                        : generateUniqueVendorUsername(null, vendor.getBusinessName(), vendor.getContactPerson(), vendor.getVendorReference()));
         String rawPassword = org.springframework.util.StringUtils.hasText(req.getPassword())
                 ? req.getPassword().trim()
                 : "Password123!";

@@ -3,7 +3,7 @@
 import { OptionalField } from "@/components/ui/OptionalField";
 
 import React, { useState, useRef } from "react";
-import { X, UserPlus, Mail, Phone, Building2, MapPin, CreditCard, ShieldCheck, AlertCircle, CheckCircle2, QrCode, Image as ImageIcon, Trash2, UploadCloud } from "lucide-react";
+import { X, UserPlus, Mail, Phone, Building2, MapPin, CreditCard, ShieldCheck, AlertCircle, CheckCircle2, QrCode, Image as ImageIcon, Trash2, UploadCloud, KeyRound, Copy, Check } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 
 const TRADE_CATEGORIES = [
@@ -18,10 +18,20 @@ const TRADE_CATEGORIES = [
   { value: "OTHER", label: "Others (Custom Trade)" },
 ];
 
+export interface CreatedVendorSummary {
+  id?: string;
+  businessName?: string;
+  contactPerson?: string;
+  email?: string;
+  phone?: string;
+  defaultUsername?: string | null;
+  defaultPassword?: string | null;
+}
+
 interface AdminCreateVendorModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onVendorCreated: () => void;
+  onVendorCreated: (createdVendor?: CreatedVendorSummary) => void;
 }
 
 export function AdminCreateVendorModal({
@@ -50,9 +60,34 @@ export function AdminCreateVendorModal({
   const [sendInvite, setSendInvite] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
+  const [createdCredentials, setCreatedCredentials] = useState<{
+    username: string;
+    password: string;
+    businessName: string;
+    inviteSent: boolean;
+  } | null>(null);
+  const [copiedCredentials, setCopiedCredentials] = useState(false);
 
   if (!isOpen) return null;
+
+  const resetAndClose = () => {
+    setBusinessName("");
+    setContactPerson("");
+    setEmail("");
+    setPhone("");
+    setLocation("");
+    setAccountHolderName("");
+    setBankName("");
+    setAccountNumber("");
+    setIfscCode("");
+    setUpiId("");
+    setQrPhotoPreview(null);
+    setQrFileName(null);
+    setError(null);
+    setCreatedCredentials(null);
+    setCopiedCredentials(false);
+    onClose();
+  };
 
   const handleQrPhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -78,8 +113,8 @@ export function AdminCreateVendorModal({
     e.preventDefault();
     setError(null);
 
-    if (!businessName.trim() || !contactPerson.trim() || !email.trim() || !phone.trim()) {
-      setError("Business name, contact person, email address, and phone number are mandatory.");
+    if (!businessName.trim() || !contactPerson.trim() || !phone.trim()) {
+      setError("Business name, contact person, and phone number are mandatory.");
       return;
     }
 
@@ -90,13 +125,15 @@ export function AdminCreateVendorModal({
           ? (customCategory.trim() || "OTHER")
           : category;
 
+      const cleanEmail = email.trim().toLowerCase();
+
       // 1. Create vendor record (without GSTIN as requested)
       const res = await apiFetch("/api/vendors", {
         method: "POST",
         body: {
           businessName: businessName.trim(),
           contactPerson: contactPerson.trim(),
-          email: email.trim().toLowerCase(),
+          email: cleanEmail || undefined,
           phone: phone.trim(),
           category: resolvedCategory,
           location: location.trim() || undefined,
@@ -108,7 +145,7 @@ export function AdminCreateVendorModal({
         throw new Error(errData.error || `Vendor creation failed (HTTP ${res.status})`);
       }
 
-      const vendor = await res.json();
+      const vendor: CreatedVendorSummary = await res.json();
 
       // 2. If banking details or QR provided, save payment method for vendor
       if (vendor.id && (accountNumber.trim() || upiId.trim() || qrPhotoPreview)) {
@@ -129,36 +166,31 @@ export function AdminCreateVendorModal({
         }
       }
 
-      // 3. Optionally dispatch vendor invitation
-      if (sendInvite && vendor.id) {
+      // 3. Optionally dispatch vendor invitation (only when email is provided)
+      let inviteSent = false;
+      if (sendInvite && cleanEmail && vendor.id) {
         try {
-          await apiFetch(`/api/vendors/${vendor.id}/invite`, {
+          const invRes = await apiFetch(`/api/vendors/${vendor.id}/invite`, {
             method: "POST",
           });
+          inviteSent = invRes.ok;
         } catch {
           // Non-fatal
         }
       }
 
-      setSuccess(true);
-      setTimeout(() => {
-        onVendorCreated();
-        onClose();
-        // Reset form
-        setBusinessName("");
-        setContactPerson("");
-        setEmail("");
-        setPhone("");
-        setLocation("");
-        setAccountHolderName("");
-        setBankName("");
-        setAccountNumber("");
-        setIfscCode("");
-        setUpiId("");
-        setQrPhotoPreview(null);
-        setQrFileName(null);
-        setSuccess(false);
-      }, 1000);
+      onVendorCreated(vendor);
+
+      if (vendor.defaultUsername && vendor.defaultPassword) {
+        setCreatedCredentials({
+          username: vendor.defaultUsername,
+          password: vendor.defaultPassword,
+          businessName: vendor.businessName || businessName.trim(),
+          inviteSent,
+        });
+      } else {
+        resetAndClose();
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to register vendor");
     } finally {
@@ -178,7 +210,7 @@ export function AdminCreateVendorModal({
         className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto overscroll-contain rounded-sm border border-[#D8D6D0] bg-[#FAF9F5] p-6 sm:p-8 shadow-2xl"
       >
         <button
-          onClick={onClose}
+          onClick={resetAndClose}
           disabled={submitting}
           className="absolute top-5 right-5 p-1 text-[#77736C] hover:text-[#171717] transition-colors"
         >
@@ -204,13 +236,73 @@ export function AdminCreateVendorModal({
           </div>
         )}
 
-        {success && (
-          <div className="mt-4 flex items-center gap-2 rounded-sm border border-emerald-300 bg-emerald-50 p-3 font-mono text-xs text-emerald-800">
-            <CheckCircle2 size={15} className="shrink-0 text-emerald-600" />
-            <span>Vendor registered successfully! {sendInvite && "Portal invitation dispatched."}</span>
-          </div>
-        )}
+        {createdCredentials ? (
+          <div className="mt-5 space-y-4">
+            <div className="flex items-start gap-2.5 rounded-sm border border-emerald-300 bg-emerald-50 p-3.5 font-mono text-xs text-emerald-900">
+              <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-600" />
+              <div>
+                <p className="font-semibold">
+                  {createdCredentials.businessName} registered with active vendor portal credentials.
+                </p>
+                {createdCredentials.inviteSent && (
+                  <p className="mt-1 text-[11px] text-emerald-800">
+                    Portal invitation email/SMS was also dispatched.
+                  </p>
+                )}
+              </div>
+            </div>
 
+            <div className="rounded-sm border border-[#D8D6D0] bg-white p-4 space-y-3">
+              <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-[#A58A64]">
+                <KeyRound size={13} /> Default Vendor Portal Credentials
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="border border-[#EAE8E2] bg-[#FAF9F5] p-3">
+                  <p className="font-mono text-[9px] uppercase tracking-widest text-[#8E8A83]">
+                    Username
+                  </p>
+                  <p className="mt-1 font-mono text-sm font-semibold text-[#171717] select-all">
+                    {createdCredentials.username}
+                  </p>
+                </div>
+                <div className="border border-[#EAE8E2] bg-[#FAF9F5] p-3">
+                  <p className="font-mono text-[9px] uppercase tracking-widest text-[#8E8A83]">
+                    Default Password
+                  </p>
+                  <p className="mt-1 font-mono text-sm font-semibold text-[#171717] select-all">
+                    {createdCredentials.password}
+                  </p>
+                </div>
+              </div>
+              <p className="font-mono text-[11px] text-[#77736C]">
+                The vendor can sign in immediately at /login under the Vendor portal tab, or update their password later.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 border-t border-[#D8D6D0] pt-4">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(
+                    `Vendor Portal Login\nUsername: ${createdCredentials.username}\nPassword: ${createdCredentials.password}`
+                  );
+                  setCopiedCredentials(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-sm border border-[#D8D6D0] bg-white px-4 py-2 font-mono text-xs uppercase tracking-wider text-[#171717] hover:border-[#A58A64] transition-colors"
+              >
+                {copiedCredentials ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
+                {copiedCredentials ? "Copied" : "Copy Credentials"}
+              </button>
+              <button
+                type="button"
+                onClick={resetAndClose}
+                className="rounded-sm bg-[#171717] px-6 py-2 font-mono text-xs uppercase tracking-wider text-white hover:bg-[#A58A64] transition-colors"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           {/* Business Name & Trade Category */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -291,14 +383,13 @@ export function AdminCreateVendorModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[#77736C]">
-                <Mail size={12} /> Email Address *
+                <Mail size={12} /> Email Address (Optional)
               </label>
               <input
                 type="email"
-                required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="vendor@example.com"
+                placeholder="vendor@example.com (leave blank to use default username)"
                 className="mt-1 w-full rounded-sm border border-[#D8D6D0] bg-white px-3 py-2 font-mono text-xs text-[#171717] focus:border-[#A58A64] focus:outline-none"
               />
             </div>
@@ -439,12 +530,19 @@ export function AdminCreateVendorModal({
             </div>
           </div>
 
-          {/* Instant Portal Invitation */}
-          <div className="rounded-sm border border-[#D8D6D0] bg-white p-3">
-            <label className="flex items-center gap-2 cursor-pointer">
+          {/* Default Account Notice + Instant Portal Invitation */}
+          <div className="rounded-sm border border-[#D8D6D0] bg-white p-3 space-y-2.5">
+            <div className="flex items-start gap-2 border-b border-[#EAE8E2] pb-2.5">
+              <KeyRound size={14} className="mt-0.5 shrink-0 text-[#A58A64]" />
+              <p className="font-mono text-[11px] text-[#55514A]">
+                A default vendor username (derived from email, or from business name if email is omitted) and password (<span className="font-semibold text-[#171717]">Password123!</span>) are automatically provisioned on registration.
+              </p>
+            </div>
+            <label className={`flex items-center gap-2 ${email.trim() ? "cursor-pointer" : "opacity-60 cursor-not-allowed"}`}>
               <input
                 type="checkbox"
-                checked={sendInvite}
+                checked={sendInvite && Boolean(email.trim())}
+                disabled={!email.trim()}
                 onChange={(e) => setSendInvite(e.target.checked)}
                 className="rounded border-[#D8D6D0] text-[#A58A64] focus:ring-[#A58A64]"
               />
@@ -452,8 +550,10 @@ export function AdminCreateVendorModal({
                 Dispatch Secure Vendor Portal Invitation Immediately
               </span>
             </label>
-            <p className="mt-1 ml-5 font-mono text-[11px] text-[#77736C]">
-              Generates an onboarding token and delivers invitation credentials for vendor bill submissions and payment tracking.
+            <p className="ml-5 font-mono text-[11px] text-[#77736C]">
+              {email.trim()
+                ? "Generates an onboarding token and delivers invitation credentials for vendor bill submissions and payment tracking."
+                : "Email is blank — invitation email is skipped and the vendor can sign in immediately using the generated default username."}
             </p>
           </div>
 
@@ -461,7 +561,7 @@ export function AdminCreateVendorModal({
           <div className="mt-6 flex items-center justify-end gap-3 border-t border-[#D8D6D0] pt-4">
             <button
               type="button"
-              onClick={onClose}
+              onClick={resetAndClose}
               disabled={submitting}
               className="rounded-sm border border-[#D8D6D0] px-4 py-2 font-mono text-xs uppercase tracking-wider text-[#77736C] hover:bg-[#FAF9F5] transition-colors"
             >
@@ -477,6 +577,7 @@ export function AdminCreateVendorModal({
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

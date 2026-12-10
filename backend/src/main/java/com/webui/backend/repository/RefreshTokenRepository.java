@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -27,6 +28,11 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshTokenEntity
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE RefreshTokenEntity r SET r.revoked = true WHERE r.username = :username")
     void revokeAllForUser(@Param("username") String username);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM RefreshTokenEntity r WHERE r.username = :username")
+    void deleteAllByUsername(@Param("username") String username);
 
     /**
      * Atomically consumes a single refresh token if and only if it has not already been used or revoked.

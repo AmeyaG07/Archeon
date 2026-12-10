@@ -4,9 +4,14 @@ import com.webui.backend.model.AuditEventEntity;
 import com.webui.backend.model.AutomationSettingsEntity;
 import com.webui.backend.model.BillApprovalEntity;
 import com.webui.backend.model.ClientEntity;
+import com.webui.backend.model.OperationalProjectEntity;
+import com.webui.backend.model.StudioProfileEntity;
+import com.webui.backend.model.UserEntity;
 import com.webui.backend.repository.AuditEventRepository;
 import com.webui.backend.repository.BillApprovalRepository;
 import com.webui.backend.repository.ClientRepository;
+import com.webui.backend.repository.StudioProfileRepository;
+import com.webui.backend.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -40,6 +45,15 @@ public class WhatsAppAutomationService {
     @Autowired(required = false)
     private AuditEventRepository auditEventRepository;
 
+    @Autowired(required = false)
+    private StudioProfileRepository studioProfileRepository;
+
+    @Autowired(required = false)
+    private UserRepository userRepository;
+
+    @Autowired(required = false)
+    private NotificationService notificationService;
+
     @Value("${app.portal.base-url:http://localhost:3000}")
     private String portalBaseUrl;
 
@@ -58,6 +72,123 @@ public class WhatsAppAutomationService {
                 senderName, senderNumber, client.getFullName(), client.getPhone(), amount, vendorName, billPhotoUrl);
         // Note: Strict constraint per Section 4.2: NO in-WhatsApp payment prompting or gateway flows.
         // Pure record-keeping notification.
+    }
+
+    public record AdminBillWhatsAppAlert(
+            String architectName,
+            String adminPhone,
+            String message,
+            String whatsappLink
+    ) {}
+
+    public AdminBillWhatsAppAlert sendVendorBillAlertToAdmin(
+            BillApprovalEntity bill,
+            ClientEntity client,
+            OperationalProjectEntity project,
+            String vendorName
+    ) {
+        String architectName = "Ar. Mandar Bhalekar";
+        String rawPhone = "+91 9834653481";
+
+        if (studioProfileRepository != null) {
+            StudioProfileEntity profile = studioProfileRepository.findAll().stream().findFirst().orElse(null);
+            if (profile != null) {
+                if (profile.getPrincipalName() != null && !profile.getPrincipalName().isBlank()) {
+                    architectName = profile.getPrincipalName().trim();
+                }
+                if (profile.getPhone() != null && !profile.getPhone().isBlank()) {
+                    rawPhone = profile.getPhone().trim();
+                }
+            }
+        }
+
+        if (userRepository != null && (rawPhone == null || rawPhone.isBlank())) {
+            for (UserEntity admin : userRepository.findByRole("ROLE_ADMIN")) {
+                if (admin.isEnabled() && admin.getPhone() != null && !admin.getPhone().isBlank()) {
+                    rawPhone = admin.getPhone().trim();
+                    break;
+                }
+            }
+        }
+
+        String normalizedPhone = rawPhone.replaceAll("[^0-9+]", "");
+        if (!normalizedPhone.startsWith("+") && normalizedPhone.length() == 10) {
+            normalizedPhone = "+91" + normalizedPhone;
+        }
+        if (normalizedPhone.isBlank()) {
+            normalizedPhone = "+919834653481";
+        }
+
+        String clientName = client != null && client.getFullName() != null ? client.getFullName() : "Client";
+        String projectName = project != null && project.getName() != null ? project.getName() : "Studio Project";
+        String safeVendor = vendorName != null && !vendorName.isBlank() ? vendorName : "Vendor";
+        String billRef = bill.getInvoiceNumber() != null && !bill.getInvoiceNumber().isBlank()
+                ? bill.getInvoiceNumber()
+                : bill.getBillId();
+        String trade = bill.getTradeCategory() != null ? bill.getTradeCategory() : "Contractor";
+        BigDecimal amount = bill.getAmount() != null ? bill.getAmount() : BigDecimal.ZERO;
+        String cleanBaseUrl = portalBaseUrl != null ? portalBaseUrl.replaceAll("/+$", "") : "http://localhost:3000";
+        String adminInvoicesUrl = cleanBaseUrl + "/admin/invoices";
+
+        String message = String.format(
+                "Studio ArcheOn · New Vendor Bill Submitted\n\nNamaste %s,\nVendor %s has added a bill for client %s (%s).\n\nBill Ref: %s\nTrade: %s\nAmount: ₹%,.2f\n\nReview in Admin Portal: %s",
+                architectName,
+                safeVendor,
+                clientName,
+                projectName,
+                billRef,
+                trade,
+                amount,
+                adminInvoicesUrl
+        );
+
+        String waLink = "https://wa.me/" + normalizedPhone.replace("+", "")
+                + "?text=" + URLEncoder.encode(message, StandardCharsets.UTF_8);
+
+        if (whatsAppNotificationService != null) {
+            whatsAppNotificationService.sendBillReminder(
+                    normalizedPhone,
+                    true,
+                    bill.getBillId(),
+                    billRef,
+                    amount,
+                    bill.getStatus(),
+                    0
+            );
+        }
+
+        if (notificationService != null && userRepository != null) {
+            for (UserEntity admin : userRepository.findByRole("ROLE_ADMIN")) {
+                if (admin.isEnabled()) {
+                    notificationService.sendNotification(
+                            admin.getUsername(),
+                            "New Vendor Bill Submitted",
+                            String.format("%s added a bill (%s) of ₹%,.2f for %s (%s).",
+                                    safeVendor, billRef, amount, clientName, projectName),
+                            "BILLING",
+                            "/admin/invoices"
+                    );
+                }
+            }
+        }
+
+        if (auditEventRepository != null) {
+            auditEventRepository.save(AuditEventEntity.builder()
+                    .actorId(safeVendor)
+                    .actorRole("ROLE_VENDOR")
+                    .action("ADMIN_WHATSAPP_VENDOR_BILL_ALERT")
+                    .entityName("BillApproval")
+                    .entityId(bill.getBillId())
+                    .detailsJson(String.format(
+                            "{\"adminPhone\": \"%s\", \"architect\": \"%s\", \"vendor\": \"%s\", \"client\": \"%s\", \"amount\": %s}",
+                            normalizedPhone, architectName, safeVendor, clientName, amount.toPlainString()))
+                    .build());
+        }
+
+        log.info("[WhatsApp Notification - Admin Alert] Prepared/dispatched bill alert to Architect {} ({}) for bill {} (Vendor={}, Client={}, Amount=₹{})",
+                architectName, normalizedPhone, billRef, safeVendor, clientName, amount);
+
+        return new AdminBillWhatsAppAlert(architectName, normalizedPhone, message, waLink);
     }
 
     // Trigger 2 — 3-Day Automated Reminder

@@ -27,6 +27,7 @@ import {
   ExternalLink,
   FileText,
   Receipt,
+  MessageSquare,
 } from "lucide-react";
 import { BillPhotoModal, type BillPhotoTarget } from "@/components/portal/admin/BillPhotoModal";
 
@@ -79,6 +80,7 @@ export interface AdminClientRecord {
   location?: string;
   status: AdminClientStatus;
   portalAccess: ClientPortalAccessStatus;
+  portalUsername?: string;
   createdAt: string;
   lastUpdated: string;
   notes?: string;
@@ -119,6 +121,7 @@ interface AdminClientManagementProps {
   onOpenProject?: (projectId: string) => void;
   onAddClient?: () => void;
   onAddBill?: (client?: AdminClientRecord) => void;
+  onNotifyPendingBills?: (client?: AdminClientRecord, bill?: AdminClientBillItem) => void;
   onEditClient?: (client: AdminClientRecord) => void;
   onDeleteClient?: (clientId: string) => Promise<void>;
 }
@@ -160,6 +163,14 @@ function formatCurrency(value: number) {
   }).format(value);
 }
 
+const SETTLED_BILL_STATUSES = new Set(["PAID", "PAID_CASH", "PAID_ONLINE", "APPROVED", "SETTLED"]);
+
+function isPendingBill(bill: AdminClientBillItem) {
+  const status = (bill.status || "").toUpperCase();
+  const balance = Math.max(0, Number(bill.amount || 0) - Number(bill.paidAmount || 0));
+  return !SETTLED_BILL_STATUSES.has(status) && balance > 0;
+}
+
 function getClientStatusStyle(status: AdminClientStatus) {
   switch (status) {
     case "Active":
@@ -199,6 +210,7 @@ export function AdminClientManagement({
   onOpenProject,
   onAddClient,
   onAddBill,
+  onNotifyPendingBills,
   onEditClient,
   onDeleteClient,
 }: AdminClientManagementProps) {
@@ -296,9 +308,9 @@ export function AdminClientManagement({
     }
     setSelectedClient(client);
     setActionError("");
-    const defaultUsername = client.email
+    const defaultUsername = client.portalUsername || (client.email
       ? client.email.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g, "_")
-      : `client_${client.reference.toLowerCase().replace(/[^a-z0-9_]/g, "_")}`;
+      : `client_${client.reference.toLowerCase().replace(/[^a-z0-9_]/g, "_")}`);
     setPortalUsername(defaultUsername);
     setPortalPassword("Password123!");
     setCredentialSuccess(null);
@@ -327,6 +339,17 @@ export function AdminClientManagement({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          {onNotifyPendingBills && (
+            <button
+              type="button"
+              onClick={() => onNotifyPendingBills()}
+              className="inline-flex items-center gap-2 rounded-sm border border-[#25D366] bg-[#E8F8EE] px-4 py-3 font-mono text-[10px] uppercase tracking-widest text-[#128C7E] hover:bg-[#25D366] hover:text-white transition-colors shadow-sm font-semibold cursor-pointer"
+            >
+              <MessageSquare size={15} />
+              Notify Pending Bills
+            </button>
+          )}
+
           {onAddBill && (
             <button
               type="button"
@@ -477,6 +500,7 @@ export function AdminClientManagement({
             {filteredClients.map((client) => {
               const isExpanded = selectedClient?.id === client.id;
               const clientBills = client.bills || [];
+              const pendingBills = clientBills.filter(isPendingBill);
               const totalBilled = clientBills.reduce((sum, b) => sum + b.amount, 0);
               const totalPaid = clientBills.reduce((sum, b) => sum + b.paidAmount, 0);
               const totalOutstanding = Math.max(0, totalBilled - totalPaid);
@@ -486,8 +510,14 @@ export function AdminClientManagement({
                   key={client.id}
                   client={client}
                   isExpanded={isExpanded}
+                  pendingBillsCount={pendingBills.length}
                   onOpen={() => openClient(client)}
                   onAddBill={onAddBill ? () => onAddBill(client) : undefined}
+                  onNotifyPending={
+                    onNotifyPendingBills && pendingBills.length > 0
+                      ? () => onNotifyPendingBills(client)
+                      : undefined
+                  }
                   expandedContent={
                     isExpanded && selectedClient ? (
                       <div className="mt-4 space-y-4 border-t border-[#D8D6D0] pt-4">
@@ -511,6 +541,16 @@ export function AdminClientManagement({
                               <span className="text-[#77736C]">
                                 Bal: <strong className="text-[#A58A64]">{formatCurrency(totalOutstanding)}</strong>
                               </span>
+                              {onNotifyPendingBills && pendingBills.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => onNotifyPendingBills(client)}
+                                  className="inline-flex items-center gap-1.5 rounded-xs border border-[#25D366] bg-[#E8F8EE] px-2.5 py-1 font-mono text-[9.5px] uppercase tracking-wider text-[#128C7E] hover:bg-[#25D366] hover:text-white transition-colors font-semibold cursor-pointer"
+                                >
+                                  <MessageSquare size={11} />
+                                  Notify Pending ({pendingBills.length})
+                                </button>
+                              )}
                             </div>
                           </div>
 
@@ -565,6 +605,20 @@ export function AdminClientManagement({
                                           <span className="font-mono text-[10px] text-[#A58A64]">
                                             (Bal: {formatCurrency(balance)})
                                           </span>
+                                        )}
+                                        {onNotifyPendingBills && isPendingBill(bill) && (
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              onNotifyPendingBills(client, bill);
+                                            }}
+                                            title="Notify client about this pending bill via WhatsApp"
+                                            className="inline-flex items-center gap-1 rounded-xs border border-[#25D366] bg-[#E8F8EE] px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider text-[#128C7E] hover:bg-[#25D366] hover:text-white transition-colors font-semibold cursor-pointer"
+                                          >
+                                            <MessageSquare size={10} />
+                                            Notify Bill
+                                          </button>
                                         )}
                                         {bill.billPhotoUrl && (
                                           <a
@@ -634,9 +688,16 @@ export function AdminClientManagement({
                             {/* Portal Invitation & Set Password Controls */}
                             <div className="mt-4 border-t border-[#E5E2DC] pt-3.5 space-y-3">
                               <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className="font-mono text-[10px] uppercase tracking-wider text-[#77736C]">
-                                  Portal Access
-                                </span>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#77736C]">
+                                    Portal Access
+                                  </span>
+                                  {selectedClient.portalUsername && (
+                                    <span className="border border-[#D8D6D0] bg-white px-2 py-0.5 font-mono text-[10px] text-[#171717]">
+                                      @{selectedClient.portalUsername}
+                                    </span>
+                                  )}
+                                </div>
                                 <span
                                   className={`px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider ${getPortalStatusStyle(selectedClient.portalAccess)}`}
                                 >
@@ -902,14 +963,18 @@ function SummaryCard({
 function ClientCard({
   client,
   isExpanded = false,
+  pendingBillsCount = 0,
   onOpen,
   onAddBill,
+  onNotifyPending,
   expandedContent,
 }: {
   client: AdminClientRecord;
   isExpanded?: boolean;
+  pendingBillsCount?: number;
   onOpen: () => void;
   onAddBill?: () => void;
+  onNotifyPending?: () => void;
   expandedContent?: ReactNode;
 }) {
   return (
@@ -941,6 +1006,16 @@ function ClientCard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+          {onNotifyPending && pendingBillsCount > 0 && (
+            <button
+              type="button"
+              onClick={onNotifyPending}
+              className="inline-flex items-center gap-1 rounded-xs border border-[#25D366] bg-[#E8F8EE] px-2 py-1 font-mono text-[7px] uppercase tracking-widest text-[#128C7E] hover:bg-[#25D366] hover:text-white transition-colors shadow-xs font-semibold cursor-pointer"
+            >
+              <MessageSquare size={9} />
+              Notify Bill ({pendingBillsCount})
+            </button>
+          )}
           {onAddBill && (
             <button
               type="button"

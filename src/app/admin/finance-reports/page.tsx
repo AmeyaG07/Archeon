@@ -10,6 +10,8 @@ import {
   type FinanceRecentTransaction,
 } from "@/components/portal/admin/AdminFinanceOverview";
 import { apiFetch } from "@/lib/api";
+import { downloadApiFile } from "@/lib/download";
+import { emitToast } from "@/providers/ToastProvider";
 import { useAuth } from "@/providers/AuthProvider";
 
 const SETTLED_BILL_STATUSES = new Set([
@@ -59,6 +61,7 @@ export default function AdminFinanceReportsPage() {
   const [data, setData] = useState<AdminFinanceData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const loadFinanceData = useCallback(async () => {
     setLoading(true);
@@ -271,44 +274,22 @@ export default function AdminFinanceReportsPage() {
     }
   }, [authLoading, isAuthenticated, loadFinanceData, router]);
 
-  const handleExportCsvReport = () => {
-    if (!data) return;
-    const rows = [
-      ["ArcheOn Design Studio — Finance Overview Statement", data.reportingPeriod],
-      ["Generated At", new Date(data.generatedAt).toLocaleString("en-IN")],
-      [],
-      ["Metric", "Value (INR / Count)"],
-      ["Total Client Receivables", String(data.totalReceivables)],
-      ["Total Vendor Payables (Pending Bills)", String(data.totalPayables)],
-      ["Settled Collections & Verified Bills", String(data.collectionsThisPeriod)],
-      ["Total Disbursed Payments (Online + Cash)", String(data.paymentsThisPeriod)],
-      ["Pending Client-Funded Bills", String(data.pendingClientPayments)],
-      ["Pending Vendor Payouts", String(data.pendingVendorPayments)],
-      ["Verified Cash Settlements (Count)", String(data.verifiedCashSettlements)],
-      ["Disputed Cash Settlements (Count)", String(data.disputedCashSettlements)],
-      [],
-      ["Reference", "Party", "Type", "Direction", "Amount (INR)", "Status", "Date", "Description"],
-      ...data.recentTransactions.map((t) => [
-        t.reference,
-        t.partyName,
-        t.partyType,
-        t.direction,
-        String(t.amount),
-        t.status,
-        t.date,
-        t.description.replace(/"/g, "'"),
-      ]),
-    ];
-    const csv = rows.map((r) => r.map((c) => `"${c}"`).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `ArcheOn_Studio_Finance_Report_${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+  const handleExportExcelReport = async () => {
+    if (!data || exporting) return;
+    setExporting(true);
+    try {
+      const filename = await downloadApiFile(
+        "/api/billing/finance-statement/export",
+        `ArcheOn_Studio_Finance_Statement_${new Date().toISOString().slice(0, 10)}.xlsx`
+      );
+      emitToast(`Generated Excel statement: ${filename}`, "success");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to generate Finance Statement Excel.";
+      setError(msg);
+      emitToast(msg, "error");
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -317,12 +298,14 @@ export default function AdminFinanceReportsPage() {
         data={data}
         loading={loading}
         error={error ?? undefined}
+        onRefresh={loadFinanceData}
         onOpenReceivables={() => router.push("/admin/invoices")}
         onOpenPayables={() => router.push("/admin/invoices")}
         onOpenInvoices={() => router.push("/admin/invoices")}
         onOpenCashSettlements={() => router.push("/admin/cash-settlements")}
         onOpenTransaction={() => router.push("/admin/invoices")}
-        onExportReport={handleExportCsvReport}
+        onExportReport={() => void handleExportExcelReport()}
+        exporting={exporting}
       />
     </div>
   );

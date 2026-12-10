@@ -181,7 +181,7 @@ export function ArchitecturalRevealHero({
           className="object-cover object-center pointer-events-none select-none"
         />
 
-        {/* Adaptive Hero Architectural Video (1080p 30fps on desktop, 720p lite on mobile/3G) */}
+        {/* Adaptive Hero Architectural Video (1080p enhanced cinematic on desktop, 720p lite on mobile/3G) */}
         <video
           ref={videoRef}
           id="bgHeroVideo"

@@ -134,7 +134,12 @@ export function AdminEditVendorModal({
             {vendor.businessName}
           </h2>
           <p className="mt-1 font-mono text-xs text-[#77736C]">
-            Reference: <span className="text-[#171717] font-semibold">{vendor.reference}</span> • Email: {vendor.email}
+            Reference: <span className="text-[#171717] font-semibold">{vendor.reference}</span> •{" "}
+            {vendor.email
+              ? `Email: ${vendor.email}`
+              : vendor.portalUsername
+              ? `Username: @${vendor.portalUsername}`
+              : "No email provided"}
           </p>
         </div>
 

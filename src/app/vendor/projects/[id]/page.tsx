@@ -25,6 +25,7 @@ import {
   Banknote,
   ExternalLink,
   Layers,
+  MessageSquare,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/providers/AuthProvider";
@@ -105,7 +106,11 @@ export default function VendorProjectDetailPage() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
-  const [feedback, setFeedback] = useState<{ message: string; type: "success" | "error" } | null>(null);
+  const [feedback, setFeedback] = useState<{
+    message: string;
+    type: "success" | "error";
+    whatsappLink?: string;
+  } | null>(null);
 
   // Active tab
   const [activeTab, setActiveTab] = useState<"overview" | "updates" | "bills" | "documents">("overview");
@@ -229,7 +234,7 @@ export default function VendorProjectDetailPage() {
 
     setActionLoading(true);
     try {
-      await apiFetch("/api/billing/bills", {
+      const res = await apiFetch("/api/billing/bills", {
         method: "POST",
         body: JSON.stringify({
           projectId,
@@ -238,13 +243,15 @@ export default function VendorProjectDetailPage() {
           billPhotoUrl: billPhotoUrl || undefined,
         }),
       });
+      const created = res.ok ? await res.json().catch(() => null) : null;
 
       setShowBillModal(false);
       setBillAmount("");
       setBillPhotoUrl("");
       setFeedback({
         type: "success",
-        message: "Trade bill submitted successfully. Sent to client approval queue.",
+        message: "Trade bill submitted successfully. Admin (Architect) WhatsApp notification prepared.",
+        whatsappLink: created?.adminWhatsappLink,
       });
       await loadData();
     } catch (err: unknown) {
@@ -254,7 +261,7 @@ export default function VendorProjectDetailPage() {
       });
     } finally {
       setActionLoading(false);
-      setTimeout(() => setFeedback(null), 5000);
+      setTimeout(() => setFeedback(null), 10000);
     }
   };
 
@@ -381,14 +388,27 @@ export default function VendorProjectDetailPage() {
       <div className="mx-auto max-w-7xl px-3 sm:px-6 pt-6 sm:pt-8 space-y-6">
         {feedback && (
           <div
-            className={`p-4 rounded-sm font-mono text-xs flex items-center gap-2 ${
+            className={`p-4 rounded-sm font-mono text-xs flex flex-wrap items-center justify-between gap-3 ${
               feedback.type === "success"
                 ? "bg-[#065F46]/10 text-[#065F46] border border-[#065F46]/30"
                 : "bg-red-50 text-red-700 border border-red-200"
             }`}
           >
-            <CheckCircle2 size={16} />
-            {feedback.message}
+            <span className="flex items-center gap-2">
+              <CheckCircle2 size={16} />
+              {feedback.message}
+            </span>
+            {feedback.whatsappLink && (
+              <a
+                href={feedback.whatsappLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-sm bg-[#25D366] px-3 py-1.5 text-[10px] uppercase tracking-wider text-white hover:bg-[#128C7E] transition-colors"
+              >
+                <MessageSquare size={12} />
+                Open WhatsApp to Architect
+              </a>
+            )}
           </div>
         )}
 

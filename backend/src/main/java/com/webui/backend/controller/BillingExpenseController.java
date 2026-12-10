@@ -154,6 +154,44 @@ public class BillingExpenseController {
         }
     }
 
+    // 5b. Export All Bills for a Specific Project as Excel (.xlsx)
+    @GetMapping("/project/{projectId}/bills/export")
+    public ResponseEntity<?> exportProjectBillsExcel(
+            @PathVariable UUID projectId,
+            Authentication auth) {
+        try {
+            ProjectBillsExportResult result = billingExpenseService.exportProjectBillsExcel(projectId, auth);
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.parseMediaType(
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+            headers.setContentDispositionFormData("attachment", result.filename());
+            return ResponseEntity.ok()
+                    .headers(headers)
+                    .body(result.workbookBytes());
+        } catch (AccessDeniedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    // 5c. Export Studio-Wide Finance Reports Statement (.xlsx)
+    @GetMapping("/finance-statement/export")
+    public ResponseEntity<?> exportFinanceStatementExcel(Authentication auth) {
+        try {
+            ProjectBillsExportResult result = billingExpenseService.exportStudioFinanceStatementExcel(auth);
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.parseMediaType(
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+            headers.setContentDispositionFormData("attachment", result.filename());
+            return ResponseEntity.ok()
+                    .headers(headers)
+                    .body(result.workbookBytes());
+        } catch (AccessDeniedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        }
+    }
+
     // 6. Cash Approval Queue (Client Portal)
     @GetMapping("/cash-queue")
     public ResponseEntity<List<BillApprovalEntity>> getCashQueue(
@@ -175,8 +213,9 @@ public class BillingExpenseController {
     ) {
         try {
             String clientId = req != null && req.get("clientId") != null ? req.get("clientId").toString() : null;
+            String billId = req != null && req.get("billId") != null ? req.get("billId").toString() : null;
             String customTemplate = req != null && req.get("customTemplate") != null ? req.get("customTemplate").toString() : null;
-            return ResponseEntity.ok(billingExpenseService.notifyClientsAboutBillsWhatsApp(clientId, customTemplate, auth));
+            return ResponseEntity.ok(billingExpenseService.notifyClientsAboutBillsWhatsApp(clientId, billId, customTemplate, auth));
         } catch (AccessDeniedException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {

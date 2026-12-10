@@ -24,7 +24,11 @@ export interface AdminCreateBillModalProps {
   onBillCreated: () => void;
   defaultClientId?: string;
   defaultProjectId?: string;
+  defaultVendorId?: string;
+  defaultBillMode?: BillTargetMode;
 }
+
+export type BillTargetMode = "CLIENT" | "VENDOR";
 
 export function AdminCreateBillModal({
   isOpen,
@@ -32,6 +36,8 @@ export function AdminCreateBillModal({
   onBillCreated,
   defaultClientId,
   defaultProjectId,
+  defaultVendorId,
+  defaultBillMode,
 }: AdminCreateBillModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -42,9 +48,12 @@ export function AdminCreateBillModal({
   const [loadingLookups, setLoadingLookups] = useState(false);
 
   // Form fields
+  const [billTargetMode, setBillTargetMode] = useState<BillTargetMode>(
+    defaultVendorId || defaultBillMode === "VENDOR" ? "VENDOR" : "CLIENT"
+  );
   const [selectedClientId, setSelectedClientId] = useState<string>(defaultClientId || "");
   const [selectedProjectId, setSelectedProjectId] = useState<string>(defaultProjectId || "");
-  const [selectedVendorId, setSelectedVendorId] = useState<string>("");
+  const [selectedVendorId, setSelectedVendorId] = useState<string>(defaultVendorId || "");
   const [amount, setAmount] = useState<string>("");
   const [invoiceNumber, setInvoiceNumber] = useState<string>("");
   const [details, setDetails] = useState<string>("");
@@ -59,7 +68,20 @@ export function AdminCreateBillModal({
   useEffect(() => {
     if (!isOpen) return;
 
-    if (defaultClientId) setSelectedClientId(defaultClientId);
+    const resolvedMode: BillTargetMode =
+      defaultVendorId || defaultBillMode === "VENDOR" ? "VENDOR" : "CLIENT";
+    setBillTargetMode(resolvedMode);
+
+    if (defaultVendorId) {
+      setSelectedVendorId(defaultVendorId);
+      if (!defaultClientId) {
+        setSelectedClientId("");
+      }
+    } else if (resolvedMode === "VENDOR" && !defaultClientId) {
+      setSelectedClientId("");
+    } else if (defaultClientId) {
+      setSelectedClientId(defaultClientId);
+    }
     if (defaultProjectId) setSelectedProjectId(defaultProjectId);
 
     const loadLookups = async () => {
@@ -73,9 +95,10 @@ export function AdminCreateBillModal({
 
         if (cRes && cRes.ok) {
           const cData = await cRes.json();
-          setClients(Array.isArray(cData) ? cData : []);
-          if (!defaultClientId && Array.isArray(cData) && cData.length > 0) {
-            setSelectedClientId(cData[0].id || "");
+          const cList = Array.isArray(cData) ? cData : [];
+          setClients(cList);
+          if (!defaultClientId && resolvedMode === "CLIENT" && cList.length > 0) {
+            setSelectedClientId(cList[0].id || "");
           }
         }
 
@@ -83,13 +106,15 @@ export function AdminCreateBillModal({
           const vData = await vRes.json();
           const list = Array.isArray(vData) ? vData : [];
           setVendors(list);
-          if (!selectedVendorId) {
+          if (defaultVendorId) {
+            setSelectedVendorId(defaultVendorId);
+          } else {
             setSelectedVendorId(
-              list.length > 0 ? list[0].id || list[0].vendorReference || "ARCHEON_DESIGN_STUDIO" : "ARCHEON_DESIGN_STUDIO"
+              list.length > 0 ? list[0].id || list[0].vendorReference || (resolvedMode === "VENDOR" ? "" : "ARCHEON_DESIGN_STUDIO") : (resolvedMode === "VENDOR" ? "" : "ARCHEON_DESIGN_STUDIO")
             );
           }
-        } else if (!selectedVendorId) {
-          setSelectedVendorId("ARCHEON_DESIGN_STUDIO");
+        } else if (!defaultVendorId) {
+          setSelectedVendorId(resolvedMode === "VENDOR" ? "" : "ARCHEON_DESIGN_STUDIO");
         }
 
         if (pRes && pRes.ok) {
@@ -107,7 +132,7 @@ export function AdminCreateBillModal({
     };
 
     loadLookups();
-  }, [isOpen, defaultClientId, defaultProjectId]);
+  }, [isOpen, defaultClientId, defaultProjectId, defaultVendorId, defaultBillMode]);
 
   // Update filtered projects when client changes
   const filteredProjects = projects.filter((p) => {
@@ -153,14 +178,19 @@ export function AdminCreateBillModal({
       return;
     }
 
-    if (!selectedVendorId) {
-      setError("Please select a Trade Partner / Vendor from the list.");
+    if (!selectedVendorId || (billTargetMode === "VENDOR" && selectedVendorId === "ARCHEON_DESIGN_STUDIO")) {
+      setError("Please select a Vendor from the dropdown list.");
+      return;
+    }
+
+    if (billTargetMode === "CLIENT" && !selectedClientId) {
+      setError("Please select a Client to bill.");
       return;
     }
 
     setSubmitting(true);
     try {
-      const isStudioBill = selectedVendorId === "ARCHEON_DESIGN_STUDIO";
+      const isStudioBill = billTargetMode === "CLIENT" && selectedVendorId === "ARCHEON_DESIGN_STUDIO";
       const selectedVendor = isStudioBill
         ? null
         : vendors.find(
@@ -173,6 +203,7 @@ export function AdminCreateBillModal({
         clientId: selectedClientId || undefined,
         projectId: selectedProjectId || undefined,
         vendorId: isStudioBill ? "ARCHEON_DESIGN_STUDIO" : selectedVendor?.vendorReference || selectedVendorId,
+        billType: billTargetMode === "VENDOR" ? "STUDIO_TO_VENDOR" : (isStudioBill ? "STUDIO_TO_CLIENT" : "VENDOR_TO_STUDIO"),
         amount: parsedAmount,
         tradeCategory: isStudioBill
           ? "Architecture & Design"
@@ -258,21 +289,80 @@ export function AdminCreateBillModal({
         )}
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          {/* Billing Target Dropdown */}
+          <div>
+            <label className="block font-mono text-[10px] uppercase tracking-wider text-[#77736C]">
+              Bill To (Billing Target) *
+            </label>
+            <select
+              value={billTargetMode}
+              onChange={(e) => {
+                const nextMode = e.target.value as BillTargetMode;
+                setBillTargetMode(nextMode);
+                if (nextMode === "VENDOR") {
+                  if (!selectedVendorId || selectedVendorId === "ARCHEON_DESIGN_STUDIO") {
+                    const firstV = vendors[0];
+                    setSelectedVendorId(firstV ? (firstV.id || firstV.vendorReference) : "");
+                  }
+                  if (!defaultClientId) {
+                    setSelectedClientId("");
+                  }
+                } else {
+                  if (!selectedClientId && clients.length > 0) {
+                    setSelectedClientId(clients[0].id || "");
+                  }
+                }
+              }}
+              className="mt-1 w-full rounded-sm border border-[#D8D6D0] bg-white px-3 py-2 font-mono text-xs text-[#171717] focus:border-[#A58A64] focus:outline-none"
+            >
+              <option value="CLIENT">Bill a Client (Project / Studio Client Bill)</option>
+              <option value="VENDOR">Bill a Vendor (Trade Partner Bill)</option>
+            </select>
+          </div>
+
+          {/* Vendor Dropdown (Shown prominently when billing a Vendor) */}
+          {billTargetMode === "VENDOR" && (
+            <div>
+              <label className="block font-mono text-[10px] uppercase tracking-wider text-[#77736C]">
+                Select Vendor to Bill *
+              </label>
+              <select
+                required
+                value={selectedVendorId}
+                onChange={(e) => setSelectedVendorId(e.target.value)}
+                className="mt-1 w-full rounded-sm border border-[#D8D6D0] bg-white px-3 py-2 font-mono text-xs text-[#171717] focus:border-[#A58A64] focus:outline-none"
+              >
+                {vendors.length === 0 ? (
+                  <option value="">{loadingLookups ? "Loading vendors..." : "No vendors available"}</option>
+                ) : (
+                  vendors.map((v) => (
+                    <option key={v.id || v.vendorReference} value={v.id || v.vendorReference}>
+                      {v.businessName || v.name} {v.category ? `— ${v.category}` : ""} {v.vendorReference ? `(${v.vendorReference})` : ""}
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+          )}
+
           {/* Client & Project Selection */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {!defaultClientId && (
               <div className="sm:col-span-2">
                 <label className="block font-mono text-[10px] uppercase tracking-wider text-[#77736C]">
-                  Select Client *
+                  {billTargetMode === "VENDOR" ? "Link Client (Optional)" : "Select Client *"}
                 </label>
                 <select
-                  required
+                  required={billTargetMode === "CLIENT"}
                   value={selectedClientId}
                   onChange={(e) => setSelectedClientId(e.target.value)}
                   className="mt-1 w-full rounded-sm border border-[#D8D6D0] bg-white px-3 py-2 font-mono text-xs text-[#171717] focus:border-[#A58A64] focus:outline-none"
                 >
+                  {billTargetMode === "VENDOR" && (
+                    <option value="">No specific client (Direct Studio–Vendor Bill)</option>
+                  )}
                   {clients.length === 0 ? (
-                    <option value="">Loading clients...</option>
+                    <option value="">{loadingLookups ? "Loading clients..." : "No clients available"}</option>
                   ) : (
                     clients.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -297,8 +387,8 @@ export function AdminCreateBillModal({
                 >
                   <option value="">
                     {filteredProjects.length === 0
-                      ? "No projects for client (General Client Bill)"
-                      : "No specific project (General Client Bill)"}
+                      ? "No projects linked (General Bill)"
+                      : "No specific project (General Bill)"}
                   </option>
                   {filteredProjects.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -310,27 +400,29 @@ export function AdminCreateBillModal({
             </div>
           </div>
 
-          {/* Vendor Name Drop List */}
-          <div>
-            <label className="block font-mono text-[10px] uppercase tracking-wider text-[#77736C]">
-              Vendor Name Drop List *
-            </label>
-            <select
-              required
-              value={selectedVendorId}
-              onChange={(e) => setSelectedVendorId(e.target.value)}
-              className="mt-1 w-full rounded-sm border border-[#D8D6D0] bg-white px-3 py-2 font-mono text-xs text-[#171717] focus:border-[#A58A64] focus:outline-none"
-            >
-              <option value="ARCHEON_DESIGN_STUDIO">
-                ArcheOn Design Studio
-              </option>
-              {vendors.map((v) => (
-                <option key={v.id || v.vendorReference} value={v.id || v.vendorReference}>
-                  {v.businessName || v.name}
+          {/* Vendor Name Drop List (for Client Bill trade partner attribution) */}
+          {billTargetMode === "CLIENT" && (
+            <div>
+              <label className="block font-mono text-[10px] uppercase tracking-wider text-[#77736C]">
+                Vendor Name Drop List *
+              </label>
+              <select
+                required
+                value={selectedVendorId}
+                onChange={(e) => setSelectedVendorId(e.target.value)}
+                className="mt-1 w-full rounded-sm border border-[#D8D6D0] bg-white px-3 py-2 font-mono text-xs text-[#171717] focus:border-[#A58A64] focus:outline-none"
+              >
+                <option value="ARCHEON_DESIGN_STUDIO">
+                  ArcheOn Design Studio
                 </option>
-              ))}
-            </select>
-          </div>
+                {vendors.map((v) => (
+                  <option key={v.id || v.vendorReference} value={v.id || v.vendorReference}>
+                    {v.businessName || v.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Bill Amount & Bill Ref */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

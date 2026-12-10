@@ -91,4 +91,13 @@ public class BillApprovalEntity {
 
     @Version
     private Long version;
+
+    @Transient
+    private String adminWhatsappPhone;
+
+    @Transient
+    private String adminWhatsappMessage;
+
+    @Transient
+    private String adminWhatsappLink;
 }

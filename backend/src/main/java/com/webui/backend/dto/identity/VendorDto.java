@@ -67,6 +67,9 @@ public class VendorDto {
         private String bankDetailsJson;
         private String status;
         private String portalAccess;
+        private String portalUsername;
+        private String defaultUsername;
+        private String defaultPassword;
         private String notes;
         private LocalDateTime createdAt;
         private LocalDateTime updatedAt;

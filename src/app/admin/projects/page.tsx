@@ -12,6 +12,7 @@ import { AdminCreateProjectModal } from "@/components/portal/admin/AdminCreatePr
 import { AdminEditProjectModal } from "@/components/portal/admin/AdminEditProjectModal";
 import { AdminAssignVendorModal } from "@/components/portal/admin/AdminAssignVendorModal";
 import { apiFetch } from "@/lib/api";
+import { downloadApiFile } from "@/lib/download";
 import { emitToast } from "@/providers/ToastProvider";
 import { useAuth } from "@/providers/AuthProvider";
 
@@ -25,6 +26,7 @@ export default function AdminProjectsPage() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [vendorProject, setVendorProject] = useState<{ id: string; name: string } | null>(null);
+  const [exportingProjectId, setExportingProjectId] = useState<string | null>(null);
 
   const loadProjects = useCallback(async () => {
     setLoading(true);
@@ -180,6 +182,29 @@ export default function AdminProjectsPage() {
     }
   };
 
+  const handleExportProjectBills = async (
+    projectId: string,
+    projectReference: string,
+    projectName: string
+  ) => {
+    if (exportingProjectId) return;
+    setExportingProjectId(projectId);
+    try {
+      const safeRef = (projectReference || projectName || "Project").replace(/[^a-zA-Z0-9_-]+/g, "_");
+      const filename = await downloadApiFile(
+        `/api/billing/project/${projectId}/bills/export`,
+        `${safeRef}_Bills.xlsx`
+      );
+      emitToast(`Exported project bills: ${filename}`, "success");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to generate bills Excel";
+      setError(msg);
+      emitToast(msg, "error");
+    } finally {
+      setExportingProjectId(null);
+    }
+  };
+
   const handleDeleteProject = async (projectId: string) => {
     setError(null);
     try {
@@ -209,6 +234,8 @@ export default function AdminProjectsPage() {
         onCreateProject={() => setShowCreateModal(true)}
         onEditProject={(projId) => setEditingProjectId(projId)}
         onDeleteProject={handleDeleteProject}
+        onExportProjectBills={handleExportProjectBills}
+        exportingProjectId={exportingProjectId}
         onManageVendors={(projId, projName) => setVendorProject({ id: projId, name: projName })}
         onOpenProject={(projId) => router.push(`/admin/projects/${projId}`)}
         onAdjustMilestone={handleAdjustMilestone}

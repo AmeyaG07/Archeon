@@ -82,6 +82,7 @@ export interface AdminVendorRecord {
   location?: string;
   status: AdminVendorStatus;
   portalAccess: VendorPortalAccessStatus;
+  portalUsername?: string;
   linkedProjects: AdminVendorProject[];
   submittedInvoiceCount: number;
   outstandingInvoiceCount: number;
@@ -127,6 +128,7 @@ interface AdminVendorManagementProps {
   onOpenInvoices?: (vendorId: string) => void;
 
   onAddVendor?: () => void;
+  onAddBill?: (vendor?: AdminVendorRecord) => void;
   onEditVendor?: (vendor: AdminVendorRecord) => void;
   onManagePaymentSettings?: (vendor: AdminVendorRecord) => void;
   onDeleteVendor?: (vendorId: string) => Promise<void>;
@@ -295,6 +297,7 @@ export function AdminVendorManagement({
   onOpenProject,
   onOpenInvoices,
   onAddVendor,
+  onAddBill,
   onEditVendor,
   onManagePaymentSettings,
   onDeleteVendor,
@@ -346,6 +349,7 @@ export function AdminVendorManagement({
         vendor.reference.toLowerCase().includes(query) ||
         vendor.contactPerson.toLowerCase().includes(query) ||
         vendor.email.toLowerCase().includes(query) ||
+        (vendor.portalUsername ?? "").toLowerCase().includes(query) ||
         vendor.phone.toLowerCase().includes(query) ||
         vendor.vendorCategory.toLowerCase().includes(query) ||
         (vendor.location ?? "").toLowerCase().includes(query) ||
@@ -399,9 +403,9 @@ export function AdminVendorManagement({
     }
     setSelectedVendor(vendor);
     setActionError("");
-    const defaultUsername = vendor.email
+    const defaultUsername = vendor.portalUsername || (vendor.email
       ? vendor.email.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g, "_")
-      : `vendor_${vendor.reference.toLowerCase().replace(/[^a-z0-9_]/g, "_")}`;
+      : `vendor_${vendor.reference.toLowerCase().replace(/[^a-z0-9_]/g, "_")}`);
     setPortalUsername(defaultUsername);
     setPortalPassword("Password123!");
     setCredentialSuccess(null);
@@ -430,6 +434,17 @@ export function AdminVendorManagement({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          {onAddBill && (
+            <button
+              type="button"
+              onClick={() => onAddBill()}
+              className="inline-flex items-center gap-2 rounded-sm border border-[#A58A64] bg-[#FAF9F5] px-5 py-3 font-mono text-[10px] uppercase tracking-widest text-[#171717] hover:bg-[#A58A64] hover:text-white transition-colors shadow-sm font-semibold"
+            >
+              <Receipt size={15} className="text-[#A58A64]" />
+              + Add Bill
+            </button>
+          )}
+
           {onAddVendor && (
             <button
               type="button"
@@ -571,6 +586,7 @@ export function AdminVendorManagement({
                   vendor={vendor}
                   isExpanded={isExpanded}
                   onOpen={() => openVendor(vendor)}
+                  onAddBill={onAddBill ? () => onAddBill(vendor) : undefined}
                   expandedContent={
                     isExpanded && selectedVendor ? (
                       <div className="mt-4 space-y-4 border-t border-[#D8D6D0] pt-4">
@@ -734,9 +750,16 @@ export function AdminVendorManagement({
                             {/* Portal Invitation & Set Password Controls */}
                             <div className="mt-4 border-t border-[#E5E2DC] pt-3.5 space-y-3">
                               <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className="font-mono text-[10px] uppercase tracking-wider text-[#77736C]">
-                                  Portal Access
-                                </span>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#77736C]">
+                                    Portal Access
+                                  </span>
+                                  {selectedVendor.portalUsername && (
+                                    <span className="border border-[#D8D6D0] bg-white px-2 py-0.5 font-mono text-[10px] text-[#171717]">
+                                      @{selectedVendor.portalUsername}
+                                    </span>
+                                  )}
+                                </div>
                                 <span
                                   className={`px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider ${portalStatusStyle(selectedVendor.portalAccess)}`}
                                 >
@@ -747,7 +770,12 @@ export function AdminVendorManagement({
                               <div className="flex flex-wrap gap-2">
                                 <button
                                   type="button"
-                                  disabled={actionLoading}
+                                  disabled={actionLoading || !selectedVendor.email}
+                                  title={
+                                    !selectedVendor.email
+                                      ? "No email address on file — vendor uses their default portal username to sign in."
+                                      : undefined
+                                  }
                                   onClick={() =>
                                     void runAction(() =>
                                       selectedVendor.portalAccess === "Not Invited"
@@ -1013,11 +1041,13 @@ function VendorCard({
   vendor,
   isExpanded = false,
   onOpen,
+  onAddBill,
   expandedContent,
 }: {
   vendor: AdminVendorRecord;
   isExpanded?: boolean;
   onOpen: () => void;
+  onAddBill?: () => void;
   expandedContent?: ReactNode;
 }) {
   return (
@@ -1047,6 +1077,16 @@ function VendorCard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+          {onAddBill && (
+            <button
+              type="button"
+              onClick={onAddBill}
+              className="inline-flex items-center gap-1 rounded-xs bg-[#171717] px-2 py-1 font-mono text-[7px] uppercase tracking-widest text-white hover:bg-[#A58A64] transition-colors shadow-xs"
+            >
+              <Receipt size={9} className="text-[#A58A64]" />
+              + Add Bill
+            </button>
+          )}
           {!isExpanded && (
             <button
               type="button"
@@ -1063,7 +1103,10 @@ function VendorCard({
       <div className="mt-4 grid grid-cols-1 gap-3 border-t border-[#E5E2DC] pt-4 sm:grid-cols-3">
         <VendorDetail
           icon={<Mail size={13} />}
-          value={vendor.email}
+          value={
+            vendor.email ||
+            (vendor.portalUsername ? `@${vendor.portalUsername} (Username login)` : "No email provided")
+          }
         />
 
         <VendorDetail

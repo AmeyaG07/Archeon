@@ -29,7 +29,7 @@ public class VendorEntity {
     @Column(name = "contact_person", nullable = false)
     private String contactPerson;
 
-    @Column(unique = true, nullable = false)
+    @Column(unique = true)
     private String email;
 
     @Column(nullable = false)

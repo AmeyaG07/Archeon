@@ -4,12 +4,14 @@ import React, { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
   AdminClientManagement,
+  type AdminClientBillItem,
   type AdminClientRecord,
   type AdminClientStatus,
 } from "@/components/portal/admin/AdminClientManagement";
 import { AdminCreateClientModal } from "@/components/portal/admin/AdminCreateClientModal";
 import { AdminEditClientModal } from "@/components/portal/admin/AdminEditClientModal";
 import { AdminCreateBillModal } from "@/components/portal/admin/AdminCreateBillModal";
+import { AdminNotifyBillsWhatsAppModal } from "@/components/portal/admin/AdminNotifyBillsWhatsAppModal";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/providers/AuthProvider";
 
@@ -24,6 +26,10 @@ export default function AdminClientsPage() {
   const [isAddBillModalOpen, setIsAddBillModalOpen] = useState(false);
   const [selectedBillClient, setSelectedBillClient] = useState<AdminClientRecord | null>(null);
   const [editingClient, setEditingClient] = useState<AdminClientRecord | null>(null);
+  const [notifyWhatsAppTarget, setNotifyWhatsAppTarget] = useState<{
+    clientId?: string;
+    bill?: AdminClientBillItem | null;
+  } | null>(null);
 
   const handleDeleteClient = async (clientId: string) => {
     try {
@@ -127,11 +133,12 @@ export default function AdminClientsPage() {
               : c.status === "SUSPENDED"
               ? "Suspended"
               : "Inactive") as AdminClientStatus,
-            portalAccess: (c.invitationStatus === "ACCEPTED" || c.hasPortalAccess
+            portalAccess: (c.portalAccess === "ACTIVE" || c.invitationStatus === "ACCEPTED" || c.hasPortalAccess
               ? "Active"
-              : c.invitationStatus === "SENT"
+              : c.portalAccess === "INVITATION_PENDING" || c.invitationStatus === "SENT"
               ? "Invitation Pending"
               : "Not Invited") as any,
+            portalUsername: c.portalUsername || undefined,
             createdAt: c.createdAt || new Date().toISOString(),
             lastUpdated: c.updatedAt || new Date().toISOString(),
             notes: c.notes || c.clientPreferences || c.specifications || "",
@@ -318,6 +325,12 @@ export default function AdminClientsPage() {
           setSelectedBillClient(client || null);
           setIsAddBillModalOpen(true);
         }}
+        onNotifyPendingBills={(client, bill) => {
+          setNotifyWhatsAppTarget({
+            clientId: client?.id,
+            bill: bill || null,
+          });
+        }}
         onEditClient={(client) => setEditingClient(client)}
         onDeleteClient={handleDeleteClient}
       />
@@ -335,7 +348,18 @@ export default function AdminClientsPage() {
       <AdminCreateClientModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
-        onClientCreated={loadClients}
+        onClientCreated={(created) => {
+          if (created?.defaultUsername && created?.defaultPassword) {
+            setActionFeedback({
+              type: "success",
+              message: `Client "${created.fullName || "New Client"}" added with default login — Username: ${created.defaultUsername} | Password: ${created.defaultPassword}`,
+              recipientEmail: created.email,
+              recipientPhone: created.phone,
+              recipientName: created.fullName,
+            });
+          }
+          void loadClients();
+        }}
       />
 
       <AdminEditClientModal
@@ -343,6 +367,24 @@ export default function AdminClientsPage() {
         isOpen={Boolean(editingClient)}
         onClose={() => setEditingClient(null)}
         onClientUpdated={loadClients}
+      />
+
+      <AdminNotifyBillsWhatsAppModal
+        isOpen={Boolean(notifyWhatsAppTarget)}
+        onClose={() => setNotifyWhatsAppTarget(null)}
+        clientsList={clients.map((c) => ({
+          id: c.id,
+          fullName: c.fullName,
+          phone: c.phone,
+          reference: c.reference,
+        }))}
+        selectedClientId={notifyWhatsAppTarget?.clientId}
+        selectedBillId={notifyWhatsAppTarget?.bill?.billId || notifyWhatsAppTarget?.bill?.id}
+        selectedBillLabel={
+          notifyWhatsAppTarget?.bill
+            ? notifyWhatsAppTarget.bill.invoiceNumber || notifyWhatsAppTarget.bill.billId
+            : undefined
+        }
       />
     </div>
   );

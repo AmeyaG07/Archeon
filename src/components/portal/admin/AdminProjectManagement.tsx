@@ -17,6 +17,7 @@ import {
   Edit3,
   Trash2,
   UserPlus,
+  FileSpreadsheet,
 } from "lucide-react";
 
 export type AdminProjectStatus =
@@ -64,6 +65,12 @@ interface AdminProjectManagementProps {
   onCreateProject?: () => void;
   onEditProject?: (projectId: string) => void;
   onDeleteProject?: (projectId: string) => Promise<void> | void;
+  onExportProjectBills?: (
+    projectId: string,
+    projectReference: string,
+    projectName: string
+  ) => Promise<void> | void;
+  exportingProjectId?: string | null;
   onManageVendors?: (projectId: string, projectName: string) => void;
   onAdjustMilestone?: (
     projectId: string,
@@ -139,6 +146,8 @@ export function AdminProjectManagement({
   onCreateProject,
   onEditProject,
   onDeleteProject,
+  onExportProjectBills,
+  exportingProjectId,
   onManageVendors,
   onAdjustMilestone,
   onUpdateProgress,
@@ -480,6 +489,12 @@ export function AdminProjectManagement({
                 onOpen={() => onOpenProject(project.id)}
                 onEdit={onEditProject ? () => onEditProject(project.id) : undefined}
                 onDelete={onDeleteProject ? () => setDeleteTarget(project) : undefined}
+                onExportBills={
+                  onExportProjectBills
+                    ? () => onExportProjectBills(project.id, project.reference, project.name)
+                    : undefined
+                }
+                exportingBills={exportingProjectId === project.id}
                 onManageVendors={
                   onManageVendors ? () => onManageVendors(project.id, project.name) : undefined
                 }
@@ -583,6 +598,8 @@ function ProjectRow({
   onOpen,
   onEdit,
   onDelete,
+  onExportBills,
+  exportingBills = false,
   onManageVendors,
   onAdjustMilestone,
   onUpdateProgress,
@@ -591,6 +608,8 @@ function ProjectRow({
   onOpen: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
+  onExportBills?: () => void;
+  exportingBills?: boolean;
   onManageVendors?: () => void;
   onAdjustMilestone?: (
     projectId: string,
@@ -882,6 +901,18 @@ function ProjectRow({
             >
               <UserPlus size={12} />
               Assign / Edit Vendor
+            </button>
+          )}
+
+          {onExportBills && (
+            <button
+              type="button"
+              disabled={exportingBills}
+              onClick={onExportBills}
+              className="inline-flex items-center gap-1.5 border border-[#A58A64]/70 bg-[#FAF6EC] px-3 py-1.5 font-mono text-[9px] uppercase tracking-widest text-[#7D5E29] hover:bg-[#A58A64] hover:text-white disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              <FileSpreadsheet size={12} />
+              {exportingBills ? "Generating..." : "Bills Excel"}
             </button>
           )}
 
