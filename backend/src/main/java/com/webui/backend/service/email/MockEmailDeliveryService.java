@@ -13,6 +13,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class MockEmailDeliveryService implements EmailDeliveryService {
 
     private final List<InvitationEmailPayload> dispatchedPayloads = new CopyOnWriteArrayList<>();
+    private final List<PasswordResetEmailPayload> dispatchedResetPayloads = new CopyOnWriteArrayList<>();
     private final List<EmailDispatchResult> dispatchResults = new CopyOnWriteArrayList<>();
     private volatile boolean simulateFailure = false;
     private volatile String simulatedFailureReason = "Simulated SMTP gateway timeout";
@@ -39,12 +40,44 @@ public class MockEmailDeliveryService implements EmailDeliveryService {
     }
 
     @Override
+    public EmailDispatchResult sendPasswordResetEmail(PasswordResetEmailPayload payload) {
+        log.info("MockEmailDeliveryService: Dispatching password reset email to '{}' for user '{}' (URL: {})",
+                payload.getRecipientEmail(), payload.getUsername(), payload.getResetUrl());
+
+        if (simulateFailure) {
+            log.warn("MockEmailDeliveryService: Simulated failure triggered for recipient: {}", payload.getRecipientEmail());
+            EmailDispatchResult failure = EmailDispatchResult.failure(
+                    "MOCK", payload.getRecipientEmail(), simulatedFailureReason
+            );
+            dispatchResults.add(failure);
+            return failure;
+        }
+
+        dispatchedResetPayloads.add(payload);
+        String messageId = "mock-reset-" + UUID.randomUUID();
+        EmailDispatchResult result = EmailDispatchResult.success("MOCK", messageId, payload.getRecipientEmail());
+        dispatchResults.add(result);
+        return result;
+    }
+
+    @Override
     public String getActiveProviderName() {
         return "MOCK";
     }
 
     public List<InvitationEmailPayload> getDispatchedPayloads() {
         return Collections.unmodifiableList(dispatchedPayloads);
+    }
+
+    public List<PasswordResetEmailPayload> getDispatchedResetPayloads() {
+        return Collections.unmodifiableList(dispatchedResetPayloads);
+    }
+
+    public PasswordResetEmailPayload getLastDispatchedResetPayload() {
+        if (dispatchedResetPayloads.isEmpty()) {
+            return null;
+        }
+        return dispatchedResetPayloads.get(dispatchedResetPayloads.size() - 1);
     }
 
     public List<EmailDispatchResult> getDispatchResults() {
@@ -60,6 +93,7 @@ public class MockEmailDeliveryService implements EmailDeliveryService {
 
     public void clear() {
         dispatchedPayloads.clear();
+        dispatchedResetPayloads.clear();
         dispatchResults.clear();
         simulateFailure = false;
     }

@@ -2,8 +2,9 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Lock, Eye, EyeOff, ArrowRight, ArrowLeft, ShieldAlert } from "lucide-react";
+import { Lock, Eye, EyeOff, ArrowRight, ArrowLeft, ShieldAlert, Mail, CheckCircle2 } from "lucide-react";
 import { useAuth } from "@/providers/AuthProvider";
+import { forgotPasswordApi } from "@/lib/api";
 
 type LoginTarget = "admin" | "client" | "vendor";
 
@@ -17,6 +18,10 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [recoveryIdentifier, setRecoveryIdentifier] = useState("");
+  const [recoveryLoading, setRecoveryLoading] = useState(false);
+  const [recoverySuccess, setRecoverySuccess] = useState<string | null>(null);
 
   // Persistent login check: If already authenticated, redirect directly without re-login
   React.useEffect(() => {
@@ -58,6 +63,27 @@ export default function LoginPage() {
       setError(message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleRecoverySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!recoveryIdentifier.trim()) return;
+
+    setRecoveryLoading(true);
+    setError(null);
+    setRecoverySuccess(null);
+
+    try {
+      const res = await forgotPasswordApi(recoveryIdentifier.trim());
+      setRecoverySuccess(
+        res.message ||
+          "If an active account with a recovery email matches, password reset instructions have been sent."
+      );
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to send reset email. Please try again.");
+    } finally {
+      setRecoveryLoading(false);
     }
   };
 
@@ -123,86 +149,153 @@ export default function LoginPage() {
           {/* Description */}
           <div className="mb-4">
             <h1 className="text-xl font-semibold text-[#111111]">
-              {activeTab === "admin"
-                ? "Studio Administration"
-                : activeTab === "client"
-                  ? "Client Project Portal"
-                  : "Vendor & Trade Portal"}
+              {recoveryMode
+                ? "Recover Account Access"
+                : activeTab === "admin"
+                  ? "Studio Administration"
+                  : activeTab === "client"
+                    ? "Client Project Portal"
+                    : "Vendor & Trade Portal"}
             </h1>
             <p className="text-xs text-[#4A4843] mt-1 leading-relaxed">
-              {activeTab === "admin"
-                ? "Authorised studio principals, architects, and project managers."
-                : activeTab === "client"
-                  ? "Sign in to review project drawings, milestones, and GST invoices."
-                  : "Sign in to submit tax invoices, review payments, and cash settlements."}
+              {recoveryMode
+                ? "Enter your workspace username or recovery email to receive a single-use reset link."
+                : activeTab === "admin"
+                  ? "Authorised studio principals, architects, and project managers."
+                  : activeTab === "client"
+                    ? "Sign in to review project drawings, milestones, and GST invoices."
+                    : "Sign in to submit tax invoices, review payments, and cash settlements."}
             </p>
           </div>
 
           {/* Error Alert */}
           {error && (
-            <div className="mb-6 p-3 rounded-xl bg-red-50/90 border border-red-200 text-red-700 text-xs flex items-start gap-2.5">
+            <div className="mb-4 p-3 rounded-xl bg-red-50/90 border border-red-200 text-red-700 text-xs flex items-start gap-2.5">
               <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
               <div className="leading-relaxed">{error}</div>
             </div>
           )}
 
-          {/* Login Form */}
-          <form onSubmit={handleSubmit} className="space-y-3.5">
-            <div>
-              <label className="block text-[10px] font-mono font-medium uppercase tracking-widest text-[#111111] mb-2">
-                {activeTab === "admin" ? "Studio Username" : "Registered Username or Email"}
-              </label>
-              <input
-                type="text"
-                required
-                autoComplete="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder={activeTab === "admin" ? "e.g. admin" : "e.g. client@example.com"}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#D8D6D0]/90 bg-white/80 backdrop-blur-md text-sm text-[#111111] placeholder:text-[#52504B] focus:outline-none focus:border-[#B68A4A] transition-colors"
-              />
+          {/* Recovery Success Alert */}
+          {recoveryMode && recoverySuccess && (
+            <div className="mb-4 p-3 rounded-xl bg-emerald-50/95 border border-emerald-200 text-emerald-800 text-xs flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+              <div className="leading-relaxed">{recoverySuccess}</div>
             </div>
+          )}
 
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <label className="block text-[10px] font-mono font-medium uppercase tracking-widest text-[#111111]">
-                  Password
+          {recoveryMode ? (
+            <form onSubmit={handleRecoverySubmit} className="space-y-3.5">
+              <div>
+                <label className="block text-[10px] font-mono font-medium uppercase tracking-widest text-[#111111] mb-2">
+                  Username or Recovery Email
                 </label>
-              </div>
-              <div className="relative">
                 <input
-                  type={showPassword ? "text" : "password"}
+                  type="text"
                   required
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter password"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#D8D6D0]/90 bg-white/80 backdrop-blur-md text-sm text-[#111111] placeholder:text-[#52504B] focus:outline-none focus:border-[#B68A4A] pr-10 transition-colors"
+                  value={recoveryIdentifier}
+                  onChange={(e) => setRecoveryIdentifier(e.target.value)}
+                  placeholder={activeTab === "admin" ? "admin or dsarcheon@gmail.com" : "username or email@example.com"}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#D8D6D0]/90 bg-white/80 backdrop-blur-md text-sm text-[#111111] placeholder:text-[#52504B] focus:outline-none focus:border-[#B68A4A] transition-colors"
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#4A4843] hover:text-[#111111]"
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
               </div>
-            </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full mt-2 rounded-xl inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#111111] hover:bg-[#25221D] text-white text-xs font-mono uppercase tracking-widest transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-md"
-            >
-              {loading ? (
-                <span>Authenticating...</span>
-              ) : (
-                <>
-                  <Lock className="w-3.5 h-3.5" /> Sign In to Workspace <ArrowRight className="w-3.5 h-3.5" />
-                </>
-              )}
-            </button>
-          </form>
+              <button
+                type="submit"
+                disabled={recoveryLoading}
+                className="w-full mt-2 rounded-xl inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#111111] hover:bg-[#25221D] text-white text-xs font-mono uppercase tracking-widest transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-md cursor-pointer"
+              >
+                {recoveryLoading ? (
+                  <span>Sending Reset Link...</span>
+                ) : (
+                  <>
+                    <Mail className="w-3.5 h-3.5" /> Send Recovery Email <ArrowRight className="w-3.5 h-3.5" />
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setRecoveryMode(false);
+                  setError(null);
+                  setRecoverySuccess(null);
+                }}
+                className="w-full py-2 text-center text-[11px] font-mono uppercase tracking-wider text-[#52504B] hover:text-[#111111] transition-colors cursor-pointer"
+              >
+                ← Back to Sign In
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-3.5">
+              <div>
+                <label className="block text-[10px] font-mono font-medium uppercase tracking-widest text-[#111111] mb-2">
+                  {activeTab === "admin" ? "Studio Username" : "Registered Username or Email"}
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoComplete="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder={activeTab === "admin" ? "e.g. admin" : "e.g. client@example.com"}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#D8D6D0]/90 bg-white/80 backdrop-blur-md text-sm text-[#111111] placeholder:text-[#52504B] focus:outline-none focus:border-[#B68A4A] transition-colors"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="block text-[10px] font-mono font-medium uppercase tracking-widest text-[#111111]">
+                    Password
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRecoveryMode(true);
+                      setRecoveryIdentifier(username.trim());
+                      setError(null);
+                      setRecoverySuccess(null);
+                    }}
+                    className="text-[10px] font-mono uppercase tracking-wider text-[#8C6834] hover:text-[#111111] underline-offset-2 hover:underline transition-colors cursor-pointer"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter password"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#D8D6D0]/90 bg-white/80 backdrop-blur-md text-sm text-[#111111] placeholder:text-[#52504B] focus:outline-none focus:border-[#B68A4A] pr-10 transition-colors"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#4A4843] hover:text-[#111111]"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full mt-2 rounded-xl inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#111111] hover:bg-[#25221D] text-white text-xs font-mono uppercase tracking-widest transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-md cursor-pointer"
+              >
+                {loading ? (
+                  <span>Authenticating...</span>
+                ) : (
+                  <>
+                    <Lock className="w-3.5 h-3.5" /> Sign In to Workspace <ArrowRight className="w-3.5 h-3.5" />
+                  </>
+                )}
+              </button>
+            </form>
+          )}
 
           {/* Security Note */}
           <p className="mt-4 text-center text-[10px] text-[#52504B] leading-relaxed">

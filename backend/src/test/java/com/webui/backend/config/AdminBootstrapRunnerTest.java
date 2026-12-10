@@ -41,8 +41,10 @@ class AdminBootstrapRunnerTest {
         ReflectionTestUtils.setField(runner, "bootstrapUsername", "archeon_admin");
         ReflectionTestUtils.setField(runner, "bootstrapPassword", "StrongPass!2026");
         ReflectionTestUtils.setField(runner, "bootstrapFullName", "Ar. Mandar Bhalekar");
+        ReflectionTestUtils.setField(runner, "bootstrapEmail", "dsarcheon@gmail.com");
 
-        when(userRepository.existsByUsername("archeon_admin")).thenReturn(false);
+        when(userRepository.findByUsername("archeon_admin")).thenReturn(java.util.Optional.empty());
+        when(userRepository.existsByEmailIgnoreCase("dsarcheon@gmail.com")).thenReturn(false);
         when(passwordEncoder.encode("StrongPass!2026")).thenReturn("bcrypt_hash");
 
         runner.run();
@@ -53,19 +55,30 @@ class AdminBootstrapRunnerTest {
         assertEquals("archeon_admin", saved.getUsername());
         assertEquals("bcrypt_hash", saved.getPassword());
         assertEquals("ROLE_ADMIN", saved.getRole());
+        assertEquals("dsarcheon@gmail.com", saved.getEmail());
         assertEquals("ACTIVE", saved.getStatus());
         assertTrue(saved.isEnabled());
     }
 
     @Test
-    void doesNotOverwriteExistingUser() {
+    void doesNotOverwriteExistingUserPasswordAndBackfillsMissingEmail() {
         ReflectionTestUtils.setField(runner, "bootstrapUsername", "archeon_admin");
         ReflectionTestUtils.setField(runner, "bootstrapPassword", "StrongPass!2026");
+        ReflectionTestUtils.setField(runner, "bootstrapEmail", "dsarcheon@gmail.com");
 
-        when(userRepository.existsByUsername("archeon_admin")).thenReturn(true);
+        UserEntity existing = UserEntity.builder()
+                .id(1L)
+                .username("archeon_admin")
+                .password("existing_hash")
+                .role("ROLE_ADMIN")
+                .build();
+        when(userRepository.findByUsername("archeon_admin")).thenReturn(java.util.Optional.of(existing));
+        when(userRepository.existsByEmailIgnoreCase("dsarcheon@gmail.com")).thenReturn(false);
 
         runner.run();
 
-        verify(userRepository, never()).save(any());
+        verify(userRepository).save(existing);
+        assertEquals("existing_hash", existing.getPassword());
+        assertEquals("dsarcheon@gmail.com", existing.getEmail());
     }
 }

@@ -102,7 +102,7 @@ public class SecurityConfig {
                         // 1. Explicitly Public Read & Auth Endpoints
                         .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
                         .requestMatchers(HttpMethod.HEAD, "/api/health").permitAll()
-                        .requestMatchers("/api/auth/login", "/api/auth/refresh", "/error").permitAll()
+                        .requestMatchers("/api/auth/login", "/api/auth/refresh", "/api/auth/forgot-password", "/api/auth/reset-password/**", "/error").permitAll()
                         .requestMatchers("/api/auth/logout", "/api/auth/logout-all", "/api/auth/sessions/**").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/invitations/accept").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/invitations/validate").permitAll()

@@ -52,6 +52,25 @@ public class CompositeEmailDeliveryService implements EmailDeliveryService {
     }
 
     @Override
+    public EmailDispatchResult sendPasswordResetEmail(PasswordResetEmailPayload payload) {
+        if (!mailEnabled) {
+            log.info("Email delivery is globally disabled. Suppressing password reset email to '{}'",
+                    payload.getRecipientEmail());
+            return EmailDispatchResult.failure(
+                    "DISABLED", payload.getRecipientEmail(), "Email delivery is disabled in application configuration"
+            );
+        }
+
+        if ("smtp".equalsIgnoreCase(configuredProvider)) {
+            log.debug("Routing password reset email to SMTP provider for '{}'", payload.getRecipientEmail());
+            return smtpService.sendPasswordResetEmail(payload);
+        } else {
+            log.debug("Routing password reset email to MOCK provider for '{}'", payload.getRecipientEmail());
+            return mockService.sendPasswordResetEmail(payload);
+        }
+    }
+
+    @Override
     public String getActiveProviderName() {
         if (!mailEnabled) {
             return "DISABLED";

@@ -6,6 +6,7 @@ import com.webui.backend.repository.RefreshTokenRepository;
 import com.webui.backend.repository.UserRepository;
 import com.webui.backend.security.JwtTokenProvider;
 import com.webui.backend.security.TokenHashUtil;
+import com.webui.backend.service.PasswordResetService;
 import com.webui.backend.service.TokenRevocationService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.AllArgsConstructor;
@@ -48,6 +49,9 @@ public class AuthController {
     @Autowired
     private TokenRevocationService tokenRevocationService;
 
+    @Autowired
+    private PasswordResetService passwordResetService;
+
     // Injected services and repositories
 
     @Data
@@ -70,6 +74,21 @@ public class AuthController {
     @AllArgsConstructor
     public static class LogoutRequest {
         private String refreshToken;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ForgotPasswordRequest {
+        private String identifier;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ResetPasswordRequest {
+        private String token;
+        private String newPassword;
     }
 
     @Data
@@ -441,5 +460,38 @@ public class AuthController {
         tokenRevocationService.revokeFamily(familyId);
 
         return ResponseEntity.ok(Map.of("message", "Session revoked successfully"));
+    }
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<?> forgotPassword(@RequestBody ForgotPasswordRequest request) {
+        if (request == null || !StringUtils.hasText(request.getIdentifier())) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "Username or recovery email is required"));
+        }
+
+        passwordResetService.requestPasswordReset(request.getIdentifier());
+        return ResponseEntity.ok(Map.of(
+                "message", "If an active account with a recovery email matches, password reset instructions have been sent."
+        ));
+    }
+
+    @GetMapping("/reset-password/validate")
+    public ResponseEntity<?> validateResetToken(@RequestParam String token) {
+        return ResponseEntity.ok(passwordResetService.validateResetToken(token));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<?> resetPassword(@RequestBody ResetPasswordRequest request) {
+        if (request == null) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Request body is required"));
+        }
+        try {
+            passwordResetService.resetPassword(request.getToken(), request.getNewPassword());
+            return ResponseEntity.ok(Map.of(
+                    "message", "Password reset successfully. Please sign in with your new password."
+            ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
     }
 }

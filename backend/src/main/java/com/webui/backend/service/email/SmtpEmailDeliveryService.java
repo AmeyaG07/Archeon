@@ -91,9 +91,32 @@ public class SmtpEmailDeliveryService implements EmailDeliveryService {
                 ? payload.getExpiresAt().format(DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm 'IST'"))
                 : "7 days from issuance";
 
+        String textBody = buildPlainTextBody(payload.getRecipientName(), roleDisplayName, payload.getInvitationUrl(), expiryStr);
+        String htmlBody = buildHtmlBody(payload.getRecipientName(), roleDisplayName, payload.getInvitationUrl(), expiryStr);
+
         log.info("Dispatching authenticated SMTP invitation to recipient='{}' for role='{}' via {}:{}",
                 recipient, payload.getTargetRole(), host, port);
 
+        return sendMimeEmail(recipient, "Welcome to ArcheOn Design Studio — Activate Your Account", textBody, htmlBody);
+    }
+
+    @Override
+    public EmailDispatchResult sendPasswordResetEmail(PasswordResetEmailPayload payload) {
+        String recipient = payload.getRecipientEmail();
+        String expiryStr = payload.getExpiresAt() != null
+                ? payload.getExpiresAt().format(DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm 'IST'"))
+                : "30 minutes from issuance";
+
+        String textBody = buildResetPlainTextBody(payload.getRecipientName(), payload.getUsername(), payload.getResetUrl(), expiryStr);
+        String htmlBody = buildResetHtmlBody(payload.getRecipientName(), payload.getUsername(), payload.getResetUrl(), expiryStr);
+
+        log.info("Dispatching authenticated SMTP password reset email to recipient='{}' for user='{}' via {}:{}",
+                recipient, payload.getUsername(), host, port);
+
+        return sendMimeEmail(recipient, "ArcheOn Design Studio — Password Reset Request", textBody, htmlBody);
+    }
+
+    private EmailDispatchResult sendMimeEmail(String recipient, String subject, String textBody, String htmlBody) {
         try {
             JavaMailSender sender = getMailSender();
             MimeMessage message = sender.createMimeMessage();
@@ -104,22 +127,18 @@ public class SmtpEmailDeliveryService implements EmailDeliveryService {
             helper.setFrom(new InternetAddress(fromAddress, fromName, StandardCharsets.UTF_8.name()));
             helper.setTo(recipient);
             helper.setReplyTo(new InternetAddress(replyToAddress, "ArcheOn Support", StandardCharsets.UTF_8.name()));
-            helper.setSubject("Welcome to ArcheOn Design Studio — Activate Your Account");
-
-            String textBody = buildPlainTextBody(payload.getRecipientName(), roleDisplayName, payload.getInvitationUrl(), expiryStr);
-            String htmlBody = buildHtmlBody(payload.getRecipientName(), roleDisplayName, payload.getInvitationUrl(), expiryStr);
-
+            helper.setSubject(subject);
             helper.setText(textBody, htmlBody);
 
             sender.send(message);
 
             String messageId = message.getMessageID() != null ? message.getMessageID() : "smtp-msg-" + UUID.randomUUID();
-            log.info("Successfully sent invitation email to '{}' [MessageID: {}]", recipient, messageId);
+            log.info("Successfully sent email '{}' to '{}' [MessageID: {}]", subject, recipient, messageId);
 
             return EmailDispatchResult.success("SMTP", messageId, recipient);
         } catch (Exception e) {
-            log.error("Failed to deliver invitation email to '{}' via SMTP ({}:{}): {}",
-                    recipient, host, port, e.getMessage());
+            log.error("Failed to deliver email '{}' to '{}' via SMTP ({}:{}): {}",
+                    subject, recipient, host, port, e.getMessage());
             return EmailDispatchResult.failure("SMTP", recipient, e.getMessage());
         }
     }
@@ -195,6 +214,54 @@ public class SmtpEmailDeliveryService implements EmailDeliveryService {
                 + "  </div>"
                 + "  <div style=\"background-color: #f7f7f8; padding: 16px 32px; text-align: center; font-size: 12px; color: #888888; border-top: 1px solid #eeeeee;\">"
                 + "    ArcheOn Design Studio &bull; Krishna-Kunj, Nagpur, Maharashtra, India &bull; <a href=\"https://archeon.design\" style=\"color: #888888;\">archeon.design</a>"
+                + "  </div>"
+                + "</div></body></html>";
+    }
+
+    private String buildResetPlainTextBody(String name, String username, String url, String expiry) {
+        String greeting = (name != null && !name.isBlank()) ? "Hello " + name + "," : "Hello,";
+        return greeting + "\n\n"
+                + "We received a request to reset the password for your ArcheOn Design Studio account (@" + username + ").\n\n"
+                + "Use the secure link below to establish a new password:\n"
+                + url + "\n\n"
+                + "IMPORTANT SECURITY NOTICE:\n"
+                + "• This link is single-use and expires on " + expiry + ".\n"
+                + "• Resetting your password immediately terminates all active sessions across devices.\n"
+                + "• If you did not request a password reset, you can safely ignore this message.\n\n"
+                + "Warm regards,\n"
+                + "ArcheOn Design Studio Team";
+    }
+
+    private String buildResetHtmlBody(String name, String username, String url, String expiry) {
+        String safeName = HtmlUtils.htmlEscape(name != null ? name.trim() : "");
+        String safeUser = HtmlUtils.htmlEscape(username != null ? username.trim() : "");
+        String safeUrl = HtmlUtils.htmlEscape(url != null ? url.trim() : "");
+        String safeExpiry = HtmlUtils.htmlEscape(expiry != null ? expiry.trim() : "");
+
+        String greeting = !safeName.isBlank() ? "Hello " + safeName + "," : "Hello,";
+        return "<!DOCTYPE html><html><body style=\"font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; margin: 0; padding: 24px; background-color: #f7f7f8; color: #1a1a1a;\">"
+                + "<div style=\"max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 8px; border: 1px solid #e5e5e7; overflow: hidden;\">"
+                + "  <div style=\"background-color: #111111; padding: 24px 32px;\">"
+                + "    <h1 style=\"color: #ffffff; font-size: 20px; margin: 0; font-weight: 600; letter-spacing: 0.5px;\">ARCHÉON DESIGN STUDIO</h1>"
+                + "    <p style=\"color: #C6A779; font-size: 13px; margin: 4px 0 0;\">Account Recovery & Security</p>"
+                + "  </div>"
+                + "  <div style=\"padding: 32px;\">"
+                + "    <h2 style=\"font-size: 18px; margin-top: 0; color: #111111;\">" + greeting + "</h2>"
+                + "    <p style=\"font-size: 15px; line-height: 1.6; color: #333333;\">"
+                + "      We received a request to reset the password for workspace account <strong>@" + safeUser + "</strong>."
+                + "    </p>"
+                + "    <div style=\"text-align: center; margin: 32px 0;\">"
+                + "      <a href=\"" + safeUrl + "\" style=\"display: inline-block; background-color: #111111; color: #ffffff; text-decoration: none; padding: 14px 28px; border-radius: 4px; font-weight: 600; font-size: 15px;\">Reset Password</a>"
+                + "    </div>"
+                + "    <p style=\"font-size: 13px; line-height: 1.5; color: #666666;\">"
+                + "      Or copy and paste this secure link into your browser:<br/>"
+                + "      <a href=\"" + safeUrl + "\" style=\"color: #0066cc; word-break: break-all;\">" + safeUrl + "</a>"
+                + "    </p>"
+                + "    <hr style=\"border: none; border-top: 1px solid #eeeeee; margin: 28px 0;\" />"
+                + "    <p style=\"font-size: 12px; color: #666666; line-height: 1.5; margin: 0;\">"
+                + "      This single-use link expires on <strong>" + safeExpiry + "</strong> and invalidates all existing login sessions once used. "
+                + "      If you did not initiate this request, you may safely ignore this email."
+                + "    </p>"
                 + "  </div>"
                 + "</div></body></html>";
     }

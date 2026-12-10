@@ -415,3 +415,69 @@ export async function acceptInvitationApi(payload: AcceptInvitationPayload): Pro
   }
   return body;
 }
+
+export async function forgotPasswordApi(identifier: string): Promise<{ message: string }> {
+  const baseUrl = resolveApiBaseUrl();
+  const res = await fetch(`${baseUrl}/api/auth/forgot-password`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Accept": "application/json",
+    },
+    body: JSON.stringify({ identifier }),
+  });
+
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(body?.error || body?.message || `Failed to request password reset (${res.status})`);
+  }
+  return body;
+}
+
+export interface ResetTokenValidationResult {
+  valid: boolean;
+  username?: string;
+  expiresAt?: string;
+  message?: string;
+}
+
+export async function validateResetTokenApi(token: string): Promise<ResetTokenValidationResult> {
+  const baseUrl = resolveApiBaseUrl();
+  const url = new URL("/api/auth/reset-password/validate", baseUrl);
+  if (token) {
+    url.searchParams.set("token", token);
+  }
+  const res = await fetch(url.toString(), {
+    method: "GET",
+    headers: {
+      "Accept": "application/json",
+      "Cache-Control": "no-cache",
+    },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return {
+      valid: false,
+      message: body?.error || body?.message || "Invalid or expired password reset link.",
+    };
+  }
+  return body;
+}
+
+export async function resetPasswordApi(token: string, newPassword: string): Promise<{ message: string }> {
+  const baseUrl = resolveApiBaseUrl();
+  const res = await fetch(`${baseUrl}/api/auth/reset-password`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Accept": "application/json",
+    },
+    body: JSON.stringify({ token, newPassword }),
+  });
+
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(body?.error || body?.message || `Password reset failed (${res.status})`);
+  }
+  return body;
+}

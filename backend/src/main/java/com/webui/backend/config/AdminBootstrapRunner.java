@@ -36,6 +36,9 @@ public class AdminBootstrapRunner implements CommandLineRunner {
     @Value("${app.bootstrap.admin.full-name:Ar. Mandar Bhalekar}")
     private String bootstrapFullName;
 
+    @Value("${app.bootstrap.admin.email:dsarcheon@gmail.com}")
+    private String bootstrapEmail;
+
     @Override
     public void run(String... args) {
         if (!StringUtils.hasText(bootstrapUsername) || !StringUtils.hasText(bootstrapPassword)) {
@@ -43,15 +46,29 @@ public class AdminBootstrapRunner implements CommandLineRunner {
         }
 
         String trimmedUsername = bootstrapUsername.trim();
-        if (userRepository.existsByUsername(trimmedUsername)) {
+        String trimmedEmail = StringUtils.hasText(bootstrapEmail) ? bootstrapEmail.trim() : null;
+
+        UserEntity existing = userRepository.findByUsername(trimmedUsername).orElse(null);
+        if (existing != null) {
+            if (!StringUtils.hasText(existing.getEmail()) && trimmedEmail != null
+                    && !userRepository.existsByEmailIgnoreCase(trimmedEmail)) {
+                existing.setEmail(trimmedEmail);
+                userRepository.save(existing);
+                log.info("Configured recovery email for administrator user '{}'", trimmedUsername);
+            }
             return;
         }
+
+        String resolvedEmail = (trimmedEmail != null && !userRepository.existsByEmailIgnoreCase(trimmedEmail))
+                ? trimmedEmail
+                : null;
 
         userRepository.save(UserEntity.builder()
                 .username(trimmedUsername)
                 .password(passwordEncoder.encode(bootstrapPassword))
                 .role("ROLE_ADMIN")
                 .fullName(StringUtils.hasText(bootstrapFullName) ? bootstrapFullName.trim() : "Studio Administrator")
+                .email(resolvedEmail)
                 .status("ACTIVE")
                 .enabled(true)
                 .tokenVersion(0L)
