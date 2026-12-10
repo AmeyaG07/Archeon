@@ -23,7 +23,7 @@ export function ProjectsSection({
   return (
     <section
       id="projects"
-      className="relative overflow-hidden bg-white pt-10 pb-12 sm:pt-12 sm:pb-16"
+      className="relative overflow-hidden bg-white pt-10 pb-12 sm:pt-12 sm:pb-16 scroll-mt-20"
     >
       {/* Thematic Background: Architectural Elevation Datums, Dimension Strings & Gallery Aperture */}
       <div className="pointer-events-none absolute inset-0 -z-0 overflow-hidden select-none">
@@ -132,11 +132,7 @@ export function ProjectsSection({
               key={project.id}
               className={`group ${index === 0 ? "md:col-span-2" : ""}`}
             >
-              <div
-                className={`block w-full text-left ${
-                  index === 0 ? "mx-auto max-w-[min(100%,82vh)]" : ""
-                }`}
-              >
+              <div className="block w-full text-left">
                 {/* Architectural Interactive Project Image with Continuous Moving Golden Border */}
                 <ProjectImageCard
                   project={project}
@@ -148,28 +144,24 @@ export function ProjectsSection({
                 <div
                   onClick={() => onSelectProject(project)}
                   className={`${
-                    index === 0 ? "mt-4 gap-3" : "mt-5 gap-4"
+                    index === 0 ? "mt-3 gap-2.5" : "mt-5 gap-4"
                   } flex flex-col sm:flex-row sm:items-start sm:justify-between cursor-pointer`}
                 >
                   <div>
-                    <h3
-                      className={`font-serif font-normal text-[#111111] transition-colors group-hover:text-[#9C7138] ${
-                        index === 0 ? "text-2xl sm:text-3xl" : "text-2xl sm:text-3xl"
-                      }`}
-                    >
+                    <h3 className="font-serif text-2xl sm:text-3xl font-normal text-[#111111] transition-colors group-hover:text-[#9C7138]">
                       {project.title}
                     </h3>
 
                     <p
                       className={`${
-                        index === 0 ? "mt-1.5 leading-6" : "mt-2.5 leading-7"
-                      } max-w-xl text-sm text-[#777777]`}
+                        index === 0 ? "mt-1 leading-5" : "mt-2.5 leading-7"
+                      } max-w-2xl text-sm text-[#777777]`}
                     >
                       {project.heroSummary}
                     </p>
                   </div>
 
-                  <div className="shrink-0 space-y-1.5 sm:text-right">
+                  <div className="shrink-0 space-y-1 sm:text-right">
                     <p className="flex items-center gap-2 text-xs text-[#777777] sm:justify-end">
                       <MapPin size={13} />
                       {project.location}
@@ -181,7 +173,7 @@ export function ProjectsSection({
                   </div>
                 </div>
 
-                <div className={`${index === 0 ? "mt-3" : "mt-4"} flex flex-wrap items-center gap-3`}>
+                <div className={`${index === 0 ? "mt-2.5" : "mt-4"} flex flex-wrap items-center gap-3`}>
                   <span className="border border-[#D8D6D0] px-3 py-1 font-mono text-[9px] uppercase tracking-wider text-[#777777]">
                     {project.status}
                   </span>

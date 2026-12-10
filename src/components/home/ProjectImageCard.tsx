@@ -32,7 +32,9 @@ export function ProjectImageCard({
       onClick={onClick}
       onKeyDown={handleKeyDown}
       className={`group relative cursor-pointer select-none overflow-hidden rounded-sm bg-[#111111] shadow-md transition-shadow duration-300 hover:shadow-xl ${
-        index === 0 ? "aspect-[3/2] w-full" : "aspect-[16/9] w-full"
+        index === 0
+          ? "aspect-[3/2] sm:aspect-auto sm:h-[calc(100vh-145px)] sm:min-h-[400px] sm:max-h-[780px] w-full"
+          : "aspect-[16/9] w-full"
       }`}
     >
       {/* =========================================================================
