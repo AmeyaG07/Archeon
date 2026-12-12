@@ -30,6 +30,7 @@ import java.util.stream.Collectors;
 public class ClientService {
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    public static final String DEFAULT_CLIENT_PASSWORD = "Password123!";
 
     @Autowired
     private ClientRepository clientRepository;
@@ -93,7 +94,34 @@ public class ClientService {
         return ref;
     }
 
+    private String generateUniqueClientUsername(String email, String fullName, String clientReference) {
+        String rawBase = "";
+        if (StringUtils.hasText(email) && email.contains("@")) {
+            rawBase = email.substring(0, email.indexOf('@'));
+        } else if (StringUtils.hasText(fullName)) {
+            rawBase = fullName;
+        }
+        String sanitized = rawBase.toLowerCase()
+                .replaceAll("[^a-z0-9_]+", "_")
+                .replaceAll("^_+|_+$", "");
+        if (sanitized.length() < 3) {
+            sanitized = clientReference.toLowerCase().replaceAll("[^a-z0-9_]+", "_");
+        }
+
+        String candidate = sanitized;
+        int suffix = 2;
+        while (userRepository.existsByUsername(candidate)) {
+            candidate = sanitized + "_" + suffix;
+            suffix++;
+        }
+        return candidate;
+    }
+
     private ClientResponse toResponse(ClientEntity entity) {
+        return toResponse(entity, null, null, null);
+    }
+
+    private ClientResponse toResponse(ClientEntity entity, String portalUsername, String defaultUsername, String defaultPassword) {
         return ClientResponse.builder()
                 .id(entity.getId())
                 .clientReference(entity.getClientReference())
@@ -104,6 +132,9 @@ public class ClientService {
                 .location(entity.getLocation())
                 .status(entity.getStatus())
                 .portalAccess(entity.getPortalAccess())
+                .portalUsername(portalUsername)
+                .defaultUsername(defaultUsername)
+                .defaultPassword(defaultPassword)
                 .notes(entity.getNotes())
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())
@@ -127,7 +158,8 @@ public class ClientService {
             throw new IllegalArgumentException("Phone number is mandatory");
         }
 
-        if (clientRepository.existsByEmail(req.getEmail().trim().toLowerCase())) {
+        String cleanEmail = req.getEmail().trim().toLowerCase();
+        if (clientRepository.existsByEmail(cleanEmail)) {
             throw new IllegalArgumentException("A client with this email already exists: " + req.getEmail());
         }
 
@@ -142,17 +174,48 @@ public class ClientService {
         ClientEntity client = ClientEntity.builder()
                 .clientReference(ref)
                 .fullName(req.getFullName().trim())
-                .email(req.getEmail().trim().toLowerCase())
+                .email(cleanEmail)
                 .phone(req.getPhone().trim())
                 .organization(req.getOrganization())
                 .location(req.getLocation())
                 .notes(req.getNotes())
                 .status("ACTIVE")
-                .portalAccess("NOT_INVITED")
+                .portalAccess("ACTIVE")
                 .createdAt(LocalDateTime.now())
                 .build();
 
         ClientEntity saved = clientRepository.save(client);
+
+        String defaultUsername = null;
+        String defaultPassword = null;
+        Optional<UserEntity> existingEmailUser = userRepository.findByEmail(cleanEmail);
+        if (existingEmailUser.isEmpty()) {
+            defaultUsername = generateUniqueClientUsername(cleanEmail, saved.getFullName(), ref);
+            defaultPassword = DEFAULT_CLIENT_PASSWORD;
+            UserEntity portalUser = UserEntity.builder()
+                    .username(defaultUsername)
+                    .password(passwordEncoder.encode(defaultPassword))
+                    .role("ROLE_CLIENT")
+                    .email(cleanEmail)
+                    .fullName(saved.getFullName())
+                    .phone(saved.getPhone())
+                    .clientId(saved.getId())
+                    .status("ACTIVE")
+                    .enabled(true)
+                    .tokenVersion(0L)
+                    .build();
+            userRepository.save(portalUser);
+        } else {
+            UserEntity existingUser = existingEmailUser.get();
+            if ("ROLE_CLIENT".equals(existingUser.getRole()) && existingUser.getClientId() == null) {
+                existingUser.setClientId(saved.getId());
+                userRepository.save(existingUser);
+                defaultUsername = existingUser.getUsername();
+            } else {
+                saved.setPortalAccess("NOT_INVITED");
+                saved = clientRepository.save(saved);
+            }
+        }
 
         auditEventRepository.save(AuditEventEntity.builder()
                 .actorId(auth.getName())
@@ -160,10 +223,11 @@ public class ClientService {
                 .action("CLIENT_CREATED")
                 .entityName("Client")
                 .entityId(saved.getId().toString())
-                .detailsJson(String.format("{\"reference\": \"%s\", \"email\": \"%s\"}", ref, saved.getEmail()))
+                .detailsJson(String.format("{\"reference\": \"%s\", \"email\": \"%s\", \"portalUsername\": \"%s\"}",
+                        ref, saved.getEmail(), defaultUsername != null ? defaultUsername : ""))
                 .build());
 
-        return toResponse(saved);
+        return toResponse(saved, defaultUsername, defaultUsername, defaultPassword);
     }
 
     @Transactional(readOnly = true)
@@ -249,8 +313,14 @@ public class ClientService {
         if (!isInternalStaff(auth.getAuthorities())) {
             throw new AccessDeniedException("Only studio administrators and staff can view full client roster");
         }
+        java.util.Map<UUID, String> usernameByClientId = new java.util.HashMap<>();
+        for (UserEntity u : userRepository.findByRole("ROLE_CLIENT")) {
+            if (u.getClientId() != null) {
+                usernameByClientId.putIfAbsent(u.getClientId(), u.getUsername());
+            }
+        }
         return clientRepository.findAllByOrderByCreatedAtDesc().stream()
-                .map(this::toResponse)
+                .map(c -> toResponse(c, usernameByClientId.get(c.getId()), null, null))
                 .collect(Collectors.toList());
     }
 
@@ -384,6 +454,7 @@ public class ClientService {
             user.setStatus("DELETED");
             refreshTokenRepository.revokeAllForUser(user.getUsername());
             tokenRevocationService.revokeAllForUser(user.getUsername());
+            refreshTokenRepository.deleteAllByUsername(user.getUsername());
             userRepository.delete(user);
         }
 

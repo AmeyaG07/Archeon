@@ -20,6 +20,7 @@ import {
   User,
   Users,
   X,
+  MessageSquare,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/providers/AuthProvider";
@@ -75,7 +76,11 @@ function VendorInvoicesContent() {
   const [showBillModal, setShowBillModal] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [previewPhotoUrl, setPreviewPhotoUrl] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{ message: string; type: "success" | "error" } | null>(null);
+  const [feedback, setFeedback] = useState<{
+    message: string;
+    type: "success" | "error";
+    whatsappLink?: string;
+  } | null>(null);
   const [billError, setBillError] = useState<string | null>(null);
 
   // New Bill Form State
@@ -159,7 +164,7 @@ function VendorInvoicesContent() {
     setSubmitting(true);
     try {
       const proj = assignedProjects.find((p) => p.id === selectedProjectId);
-      await apiFetch("/api/billing/bills", {
+      const res = await apiFetch("/api/billing/bills", {
         method: "POST",
         body: JSON.stringify({
           projectId: selectedProjectId,
@@ -169,13 +174,15 @@ function VendorInvoicesContent() {
           billPhotoUrl: billPhotoUrl || undefined,
         }),
       });
+      const created = res.ok ? await res.json().catch(() => null) : null;
 
       setShowBillModal(false);
       setBillAmount("");
       setBillPhotoUrl("");
       setFeedback({
         type: "success",
-        message: "Bill submitted successfully. Invoice alert dispatched via WhatsApp.",
+        message: "Bill submitted successfully. WhatsApp notification dispatched to Admin (Architect).",
+        whatsappLink: created?.adminWhatsappLink,
       });
       await loadData();
     } catch (err: unknown) {
@@ -187,7 +194,7 @@ function VendorInvoicesContent() {
       });
     } finally {
       setSubmitting(false);
-      setTimeout(() => setFeedback(null), 5000);
+      setTimeout(() => setFeedback(null), 10000);
     }
   };
 
@@ -316,12 +323,25 @@ function VendorInvoicesContent() {
       </div>
 
       {feedback && (
-        <div className={`p-4 rounded-sm font-mono text-xs flex items-center gap-2 ${
+        <div className={`p-4 rounded-sm font-mono text-xs flex flex-wrap items-center justify-between gap-3 ${
           feedback.type === "success"
             ? "bg-[#10B981]/10 border border-[#10B981]/30 text-[#10B981]"
             : "bg-[#EF4444]/10 border border-[#EF4444]/30 text-[#EF4444]"
         }`}>
-          <CheckCircle2 size={16} /> {feedback.message}
+          <span className="flex items-center gap-2">
+            <CheckCircle2 size={16} /> {feedback.message}
+          </span>
+          {feedback.whatsappLink && (
+            <a
+              href={feedback.whatsappLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-sm bg-[#25D366] px-3 py-1.5 text-[10px] uppercase tracking-wider text-white hover:bg-[#128C7E] transition-colors"
+            >
+              <MessageSquare size={12} />
+              Open WhatsApp to Architect
+            </a>
+          )}
         </div>
       )}
 

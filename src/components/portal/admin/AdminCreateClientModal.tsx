@@ -3,13 +3,22 @@
 import { OptionalField } from "@/components/ui/OptionalField";
 
 import React, { useState } from "react";
-import { X, UserPlus, Mail, Phone, Building2, MapPin, FileText, AlertCircle, CheckCircle2 } from "lucide-react";
+import { X, UserPlus, Mail, Phone, Building2, MapPin, FileText, AlertCircle, CheckCircle2, KeyRound, Copy, Check } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+
+interface CreatedClientSummary {
+  id?: string;
+  fullName?: string;
+  email?: string;
+  phone?: string;
+  defaultUsername?: string | null;
+  defaultPassword?: string | null;
+}
 
 interface AdminCreateClientModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onClientCreated: () => void;
+  onClientCreated: (createdClient?: CreatedClientSummary) => void;
 }
 
 export function AdminCreateClientModal({
@@ -27,9 +36,28 @@ export function AdminCreateClientModal({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
+  const [createdCredentials, setCreatedCredentials] = useState<{
+    username: string;
+    password: string;
+    fullName: string;
+    inviteSent: boolean;
+  } | null>(null);
+  const [copiedCredentials, setCopiedCredentials] = useState(false);
 
   if (!isOpen) return null;
+
+  const resetAndClose = () => {
+    setFullName("");
+    setEmail("");
+    setPhone("");
+    setOrganization("");
+    setLocation("");
+    setNotes("");
+    setError(null);
+    setCreatedCredentials(null);
+    setCopiedCredentials(false);
+    onClose();
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,32 +88,33 @@ export function AdminCreateClientModal({
         throw new Error(errData.error || `Client creation failed (HTTP ${res.status})`);
       }
 
-      const client = await res.json();
+      const client: CreatedClientSummary = await res.json();
 
       // 2. Optionally trigger instant portal invitation
+      let inviteSent = false;
       if (sendInvite && client.id) {
         try {
-          await apiFetch(`/api/clients/${client.id}/invite`, {
+          const invRes = await apiFetch(`/api/clients/${client.id}/invite`, {
             method: "POST",
           });
+          inviteSent = invRes.ok;
         } catch {
           // Non-fatal if invitation delivery queues
         }
       }
 
-      setSuccess(true);
-      setTimeout(() => {
-        onClientCreated();
-        onClose();
-        // Reset form
-        setFullName("");
-        setEmail("");
-        setPhone("");
-        setOrganization("");
-        setLocation("");
-        setNotes("");
-        setSuccess(false);
-      }, 1000);
+      onClientCreated(client);
+
+      if (client.defaultUsername && client.defaultPassword) {
+        setCreatedCredentials({
+          username: client.defaultUsername,
+          password: client.defaultPassword,
+          fullName: client.fullName || fullName.trim(),
+          inviteSent,
+        });
+      } else {
+        resetAndClose();
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to register client");
     } finally {
@@ -106,7 +135,7 @@ export function AdminCreateClientModal({
       >
         {/* Close Button */}
         <button
-          onClick={onClose}
+          onClick={resetAndClose}
           disabled={submitting}
           className="absolute top-5 right-5 p-1 text-[#77736C] hover:text-[#171717] transition-colors"
         >
@@ -134,14 +163,74 @@ export function AdminCreateClientModal({
           </div>
         )}
 
-        {success && (
-          <div className="mt-4 flex items-center gap-2 rounded-sm border border-emerald-300 bg-emerald-50 p-3 font-mono text-xs text-emerald-800">
-            <CheckCircle2 size={15} className="shrink-0 text-emerald-600" />
-            <span>Client registered successfully! {sendInvite && "Portal invitation dispatched."}</span>
-          </div>
-        )}
+        {createdCredentials ? (
+          <div className="mt-5 space-y-4">
+            <div className="flex items-start gap-2.5 rounded-sm border border-emerald-300 bg-emerald-50 p-3.5 font-mono text-xs text-emerald-900">
+              <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-600" />
+              <div>
+                <p className="font-semibold">
+                  {createdCredentials.fullName} registered with active portal credentials.
+                </p>
+                {createdCredentials.inviteSent && (
+                  <p className="mt-1 text-[11px] text-emerald-800">
+                    Portal invitation notification has also been dispatched.
+                  </p>
+                )}
+              </div>
+            </div>
 
-        {/* Registration Form */}
+            <div className="rounded-sm border border-[#D8D6D0] bg-white p-4 space-y-3">
+              <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-[#A58A64]">
+                <KeyRound size={13} /> Default Client Portal Credentials
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="border border-[#EAE8E2] bg-[#FAF9F5] p-3">
+                  <p className="font-mono text-[9px] uppercase tracking-widest text-[#8E8A83]">
+                    Username
+                  </p>
+                  <p className="mt-1 font-mono text-sm font-semibold text-[#171717] select-all">
+                    {createdCredentials.username}
+                  </p>
+                </div>
+                <div className="border border-[#EAE8E2] bg-[#FAF9F5] p-3">
+                  <p className="font-mono text-[9px] uppercase tracking-widest text-[#8E8A83]">
+                    Default Password
+                  </p>
+                  <p className="mt-1 font-mono text-sm font-semibold text-[#171717] select-all">
+                    {createdCredentials.password}
+                  </p>
+                </div>
+              </div>
+              <p className="font-mono text-[11px] text-[#77736C]">
+                The client can sign in immediately at /login under the Client portal tab, or update their password later.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 border-t border-[#D8D6D0] pt-4">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(
+                    `Client Portal Login\nUsername: ${createdCredentials.username}\nPassword: ${createdCredentials.password}`
+                  );
+                  setCopiedCredentials(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-sm border border-[#D8D6D0] bg-white px-4 py-2 font-mono text-xs uppercase tracking-wider text-[#171717] hover:border-[#A58A64] transition-colors"
+              >
+                {copiedCredentials ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
+                {copiedCredentials ? "Copied" : "Copy Credentials"}
+              </button>
+              <button
+                type="button"
+                onClick={resetAndClose}
+                className="rounded-sm bg-[#171717] px-6 py-2 font-mono text-xs uppercase tracking-wider text-white hover:bg-[#A58A64] transition-colors"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        ) : (
+        /* Registration Form */
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           {/* Full Name */}
           <div>
@@ -236,8 +325,14 @@ export function AdminCreateClientModal({
             />
           </div>
 
-          {/* Portal Invitation Checkbox */}
-          <div className="rounded-sm border border-[#D8D6D0] bg-white p-3">
+          {/* Default Account Notice + Portal Invitation Checkbox */}
+          <div className="rounded-sm border border-[#D8D6D0] bg-white p-3 space-y-2.5">
+            <div className="flex items-start gap-2 border-b border-[#EAE8E2] pb-2.5">
+              <KeyRound size={14} className="mt-0.5 shrink-0 text-[#A58A64]" />
+              <p className="font-mono text-[11px] text-[#55514A]">
+                A default client username (derived from email) and password (<span className="font-semibold text-[#171717]">Password123!</span>) are automatically provisioned on registration.
+              </p>
+            </div>
             <label className="flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
@@ -249,8 +344,8 @@ export function AdminCreateClientModal({
                 Dispatch Secure Portal Invitation Immediately
               </span>
             </label>
-            <p className="mt-1 ml-5 font-mono text-[11px] text-[#77736C]">
-              Generates an onboarding activation link and dispatches dual Email/SMS invitation so the client can activate their account.
+            <p className="ml-5 font-mono text-[11px] text-[#77736C]">
+              Generates an onboarding activation link and dispatches dual Email/SMS invitation so the client can customize their login.
             </p>
           </div>
 
@@ -258,7 +353,7 @@ export function AdminCreateClientModal({
           <div className="mt-6 flex items-center justify-end gap-3 border-t border-[#D8D6D0] pt-4">
             <button
               type="button"
-              onClick={onClose}
+              onClick={resetAndClose}
               disabled={submitting}
               className="rounded-sm border border-[#D8D6D0] px-4 py-2 font-mono text-xs uppercase tracking-wider text-[#77736C] hover:bg-[#FAF9F5] transition-colors"
             >
@@ -274,6 +369,7 @@ export function AdminCreateClientModal({
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

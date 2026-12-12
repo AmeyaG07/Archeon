@@ -132,11 +132,31 @@ public class BusinessIdentityServiceAndSecurityTest {
         clientRepository.deleteAll();
         vendorRepository.deleteAll();
 
+        for (UserEntity clientUser : userRepository.findByRole("ROLE_CLIENT")) {
+            List<RefreshTokenEntity> tokens = refreshTokenRepository.findByUsername(clientUser.getUsername());
+            if (!tokens.isEmpty()) {
+                refreshTokenRepository.deleteAll(tokens);
+            }
+            userRepository.delete(clientUser);
+        }
+        for (UserEntity vendorUser : userRepository.findByRole("ROLE_VENDOR")) {
+            List<RefreshTokenEntity> tokens = refreshTokenRepository.findByUsername(vendorUser.getUsername());
+            if (!tokens.isEmpty()) {
+                refreshTokenRepository.deleteAll(tokens);
+            }
+            userRepository.delete(vendorUser);
+        }
+
         List<String> testUsernames = List.of(
                 "admin_super", "studio_staff", "client_a", "client_b", "vendor_a", "vendor_b",
-                "client_user_1", "test_user_pw", "consortium_user", "client_onboarded_user"
+                "client_user_1", "test_user_pw", "consortium_user", "client_onboarded_user",
+                "team_delete_target", "alpha"
         );
         for (String u : testUsernames) {
+            List<RefreshTokenEntity> tokens = refreshTokenRepository.findByUsername(u);
+            if (!tokens.isEmpty()) {
+                refreshTokenRepository.deleteAll(tokens);
+            }
             userRepository.findByUsername(u).ifPresent(userRepository::delete);
         }
 
@@ -180,7 +200,10 @@ public class BusinessIdentityServiceAndSecurityTest {
         assertTrue(res.getClientReference().startsWith("CLI-"));
         assertEquals("Entity Client Alpha", res.getFullName());
         assertEquals("ACTIVE", res.getStatus());
-        assertEquals("NOT_INVITED", res.getPortalAccess());
+        assertEquals("ACTIVE", res.getPortalAccess());
+        assertEquals("alpha", res.getDefaultUsername());
+        assertEquals(ClientService.DEFAULT_CLIENT_PASSWORD, res.getDefaultPassword());
+        assertTrue(userRepository.findByUsername("alpha").isPresent());
 
         assertTrue(auditEventRepository.findAll().stream()
                 .anyMatch(a -> "CLIENT_CREATED".equals(a.getAction()) && a.getEntityId().equals(res.getId().toString())));
@@ -279,6 +302,10 @@ public class BusinessIdentityServiceAndSecurityTest {
         assertNotNull(res.getId());
         assertEquals("CARPENTRY", res.getCategory());
         assertEquals("ACTIVE", res.getStatus());
+        assertEquals("ACTIVE", res.getPortalAccess());
+        assertEquals("contact", res.getDefaultUsername());
+        assertEquals(VendorService.DEFAULT_VENDOR_PASSWORD, res.getDefaultPassword());
+        assertTrue(userRepository.findByUsername("contact").isPresent());
 
         CreateVendorRequest invalidReq = CreateVendorRequest.builder()
                 .businessName("Bad Category Vendor")
@@ -289,6 +316,39 @@ public class BusinessIdentityServiceAndSecurityTest {
                 .build();
 
         assertThrows(IllegalArgumentException.class, () -> vendorService.createVendor(invalidReq, adminAuth));
+    }
+
+    @Test
+    @DisplayName("Admin can create multiple vendors without email and default username is derived cleanly")
+    void testVendorCreationWithoutEmailUsesDefaultUsername() {
+        CreateVendorRequest firstReq = CreateVendorRequest.builder()
+                .businessName("Stonecraft India")
+                .contactPerson("Ramesh S.")
+                .phone("+91-9811199881")
+                .category("MASONRY")
+                .build();
+
+        VendorResponse firstRes = vendorService.createVendor(firstReq, adminAuth);
+        assertNull(firstRes.getEmail());
+        assertEquals("stonecraft_india", firstRes.getDefaultUsername());
+        assertEquals(VendorService.DEFAULT_VENDOR_PASSWORD, firstRes.getDefaultPassword());
+        assertTrue(userRepository.findByUsername("stonecraft_india").isPresent());
+
+        CreateVendorRequest secondReq = CreateVendorRequest.builder()
+                .businessName("Stonecraft India")
+                .contactPerson("Suresh S.")
+                .email("   ")
+                .phone("+91-9811199882")
+                .category("MASONRY")
+                .build();
+
+        VendorResponse secondRes = vendorService.createVendor(secondReq, adminAuth);
+        assertNull(secondRes.getEmail());
+        assertEquals("stonecraft_india_2", secondRes.getDefaultUsername());
+        assertEquals(VendorService.DEFAULT_VENDOR_PASSWORD, secondRes.getDefaultPassword());
+        assertTrue(userRepository.findByUsername("stonecraft_india_2").isPresent());
+
+        assertThrows(IllegalArgumentException.class, () -> vendorService.inviteVendor(firstRes.getId(), adminAuth));
     }
 
     @Test
@@ -450,5 +510,48 @@ public class BusinessIdentityServiceAndSecurityTest {
 
         assertThrows(AccessDeniedException.class, () ->
                 financialOperationsService.validateBillAccess(billWithUuid, "client_b", clientBAuth.getAuthorities()));
+    }
+
+    @Test
+    @DisplayName("Admin deletes internal team member along with refresh tokens, while preserving self and directory guards")
+    void testAdminDeleteTeamMemberWithRefreshTokensAndGuards() {
+        UserEntity adminUser = userRepository.findByUsername("admin_super").orElseThrow();
+        UserEntity clientUser = userRepository.save(UserEntity.builder()
+                .username("client_a")
+                .password(passwordEncoder.encode("TempPass123!"))
+                .role("ROLE_CLIENT")
+                .build());
+
+        UserEntity target = userRepository.save(UserEntity.builder()
+                .username("team_delete_target")
+                .password(passwordEncoder.encode("TempPass123!"))
+                .role("ROLE_FINANCE_CHECKER")
+                .fullName("Temp Checker")
+                .status("ACTIVE")
+                .enabled(true)
+                .tokenVersion(1L)
+                .build());
+
+        refreshTokenRepository.save(RefreshTokenEntity.builder()
+                .tokenHash("a".repeat(64))
+                .username("team_delete_target")
+                .familyId("fam-delete-test")
+                .createdAt(LocalDateTime.now())
+                .expiresAt(LocalDateTime.now().plusDays(7))
+                .build());
+
+        assertThrows(AccessDeniedException.class, () ->
+                userService.deleteTeamMember(target.getId(), staffAuth));
+
+        assertThrows(IllegalStateException.class, () ->
+                userService.deleteTeamMember(adminUser.getId(), adminAuth));
+
+        assertThrows(IllegalArgumentException.class, () ->
+                userService.deleteTeamMember(clientUser.getId(), adminAuth));
+
+        userService.deleteTeamMember(target.getId(), adminAuth);
+
+        assertTrue(userRepository.findById(target.getId()).isEmpty());
+        assertTrue(refreshTokenRepository.findByUsername("team_delete_target").isEmpty());
     }
 }

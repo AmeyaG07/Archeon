@@ -16,6 +16,8 @@ interface AdminNotifyBillsWhatsAppModalProps {
   onClose: () => void;
   clientsList: ClientOption[];
   selectedClientId?: string;
+  selectedBillId?: string;
+  selectedBillLabel?: string;
 }
 
 const DEFAULT_WHATSAPP_BILL_TEMPLATE = `Studio ArcheOn · Billing Update for {{organization}}
@@ -44,6 +46,8 @@ export function AdminNotifyBillsWhatsAppModal({
   onClose,
   clientsList,
   selectedClientId,
+  selectedBillId,
+  selectedBillLabel,
 }: AdminNotifyBillsWhatsAppModalProps) {
   const [clientId, setClientId] = useState<string>(selectedClientId || "all");
   const [submitting, setSubmitting] = useState(false);
@@ -57,27 +61,76 @@ export function AdminNotifyBillsWhatsAppModal({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      setError(null);
-      setSuccessMessage(null);
-      setDispatchedItems([]);
-      setClientId(selectedClientId || "all");
+    if (!isOpen) return;
 
-      // Load saved custom bill template from backend automation settings if customized
-      apiFetch("/api/settings/automation")
-        .then((res) => res.json())
-        .then((data) => {
-          const saved = typeof data?.newBillTemplate === "string" ? data.newBillTemplate.trim() : "";
-          const legacyDefaultPrefix = "Hello {{name}}, A new contractor bill";
-          if (saved && !saved.startsWith(legacyDefaultPrefix)) {
-            setTemplateText(saved);
-          }
-        })
-        .catch(() => {
-          // Keep default template silently if settings fetch is unavailable
+    let cancelled = false;
+    setError(null);
+    setSuccessMessage(null);
+    setDispatchedItems([]);
+    setClientId(selectedClientId || "all");
+
+    const prepareClientPendingLinks = async (activeTemplate: string) => {
+      if (!selectedClientId) return;
+      setSubmitting(true);
+      try {
+        const payload: Record<string, string> = {
+          clientId: selectedClientId,
+          customTemplate: activeTemplate,
+        };
+        if (selectedBillId) {
+          payload.billId = selectedBillId;
+        }
+        const res = await apiFetch("/api/billing/notify-whatsapp", {
+          method: "POST",
+          body: payload,
         });
-    }
-  }, [isOpen, selectedClientId]);
+        const data = await res.json();
+        if (cancelled) return;
+        if (Array.isArray(data)) {
+          setDispatchedItems(data);
+          if (data.length > 0) {
+            setSuccessMessage(
+              selectedBillLabel
+                ? `Ready WhatsApp reminder link prepared for pending bill ${selectedBillLabel}.`
+                : `Ready WhatsApp pending bill reminder prepared for ${data[0].clientName || "client"}.`
+            );
+          } else {
+            setSuccessMessage("No pending bills found requiring client notification.");
+          }
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to prepare WhatsApp bill notification.");
+        }
+      } finally {
+        if (!cancelled) setSubmitting(false);
+      }
+    };
+
+    // Load saved custom bill template from backend automation settings if customized,
+    // then immediately prepare the ready WhatsApp link when opened for a specific client/bill.
+    apiFetch("/api/settings/automation")
+      .then((res) => res.json())
+      .then((data) => {
+        const saved = typeof data?.newBillTemplate === "string" ? data.newBillTemplate.trim() : "";
+        const legacyDefaultPrefix = "Hello {{name}}, A new contractor bill";
+        const resolvedTemplate =
+          saved && !saved.startsWith(legacyDefaultPrefix) ? saved : DEFAULT_WHATSAPP_BILL_TEMPLATE;
+        if (!cancelled) {
+          setTemplateText(resolvedTemplate);
+          void prepareClientPendingLinks(resolvedTemplate);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          void prepareClientPendingLinks(DEFAULT_WHATSAPP_BILL_TEMPLATE);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, selectedClientId, selectedBillId, selectedBillLabel]);
 
   if (!isOpen) return null;
 
@@ -143,6 +196,9 @@ export function AdminNotifyBillsWhatsAppModal({
       };
       if (clientId && clientId !== "all") {
         payload.clientId = clientId;
+      }
+      if (selectedBillId && clientId === selectedClientId) {
+        payload.billId = selectedBillId;
       }
 
       const res = await apiFetch("/api/billing/notify-whatsapp", {
@@ -259,9 +315,16 @@ export function AdminNotifyBillsWhatsAppModal({
 
           {/* Client Selector */}
           <div>
-            <label className="block font-mono text-[10px] uppercase tracking-wider text-[#55514A] mb-2 font-medium">
-              Target Client Recipient:
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <label className="block font-mono text-[10px] uppercase tracking-wider text-[#55514A] font-medium">
+                Target Client Recipient:
+              </label>
+              {selectedBillLabel && (
+                <span className="border border-[#25D366]/40 bg-[#E8F8EE] px-2.5 py-0.5 font-mono text-[10px] text-[#128C7E]">
+                  Pending Bill: {selectedBillLabel}
+                </span>
+              )}
+            </div>
             <select
               value={clientId}
               onChange={(e) => setClientId(e.target.value)}

@@ -20,6 +20,7 @@ import {
   AlertCircle,
   Loader2,
   Ban,
+  Trash2,
 } from "lucide-react";
 
 export interface TeamMemberRecord {
@@ -73,6 +74,7 @@ interface AdminTeamManagementProps {
   onCreateMember: (payload: CreateTeamProfilePayload) => Promise<void>;
   onUpdateMember: (id: number, payload: UpdateTeamProfilePayload) => Promise<void>;
   onToggleStatus: (member: TeamMemberRecord) => Promise<void>;
+  onDeleteMember: (id: number) => Promise<void>;
   onUpdateMyProfile: (payload: UpdateSelfProfilePayload) => Promise<void>;
   onChangeMyPassword: (payload: ChangePasswordPayload) => Promise<void>;
 }
@@ -113,6 +115,7 @@ export function AdminTeamManagement({
   onCreateMember,
   onUpdateMember,
   onToggleStatus,
+  onDeleteMember,
   onUpdateMyProfile,
   onChangeMyPassword,
 }: AdminTeamManagementProps) {
@@ -122,6 +125,8 @@ export function AdminTeamManagement({
 
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [busyStatusId, setBusyStatusId] = useState<number | null>(null);
+  const [deletingMember, setDeletingMember] = useState<TeamMemberRecord | null>(null);
+  const [deleteSaving, setDeleteSaving] = useState(false);
 
   // Create modal state
   const [createOpen, setCreateOpen] = useState(false);
@@ -360,6 +365,29 @@ export function AdminTeamManagement({
       });
     } finally {
       setBusyStatusId(null);
+    }
+  }
+
+  async function confirmDeleteMember() {
+    if (!deletingMember) return;
+    setFeedback(null);
+    setDeleteSaving(true);
+    try {
+      const target = deletingMember;
+      await onDeleteMember(target.id);
+      setDeletingMember(null);
+      setFeedback({
+        type: "ok",
+        text: `Team profile "${target.fullName || target.username}" (@${target.username}) deleted permanently.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: "err",
+        text: err instanceof Error ? err.message : "Failed to delete team profile.",
+      });
+      setDeletingMember(null);
+    } finally {
+      setDeleteSaving(false);
     }
   }
 
@@ -677,19 +705,31 @@ export function AdminTeamManagement({
                           </button>
 
                           {!isSelf && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleQuickStatusToggle(member)}
-                              className={`inline-flex whitespace-nowrap items-center gap-1.5 border px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider transition-colors disabled:opacity-60 ${
-                                isActive
-                                  ? "border-[#E3C9C5] bg-white text-[#8C3B31] hover:bg-[#FAF3F1]"
-                                  : "border-emerald-200 bg-white text-emerald-800 hover:bg-emerald-50"
-                              }`}
-                            >
-                              {isActive ? <Ban size={12} /> : <UserCheck size={12} />}
-                              {isActive ? "Suspend" : "Activate"}
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                disabled={isBusy || deleteSaving}
+                                onClick={() => handleQuickStatusToggle(member)}
+                                className={`inline-flex whitespace-nowrap items-center gap-1.5 border px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider transition-colors disabled:opacity-60 ${
+                                  isActive
+                                    ? "border-[#E3C9C5] bg-white text-[#8C3B31] hover:bg-[#FAF3F1]"
+                                    : "border-emerald-200 bg-white text-emerald-800 hover:bg-emerald-50"
+                                }`}
+                              >
+                                {isActive ? <Ban size={12} /> : <UserCheck size={12} />}
+                                {isActive ? "Suspend" : "Activate"}
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={isBusy || deleteSaving}
+                                onClick={() => setDeletingMember(member)}
+                                className="inline-flex whitespace-nowrap items-center gap-1.5 border border-red-200 bg-white px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-red-700 transition-colors hover:bg-red-50 disabled:opacity-60"
+                              >
+                                <Trash2 size={12} />
+                                Delete
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>
@@ -1121,6 +1161,49 @@ export function AdminTeamManagement({
               </button>
             </div>
           </form>
+        </ModalFrame>
+      )}
+
+      {/* Delete Team Profile Confirmation Modal */}
+      {deletingMember && (
+        <ModalFrame
+          title="Delete Team Profile"
+          subtitle={`Permanently remove @${deletingMember.username} from the Internal Team Directory.`}
+          onClose={() => {
+            if (!deleteSaving) setDeletingMember(null);
+          }}
+        >
+          <div className="space-y-4">
+            <div className="border border-red-200 bg-red-50 p-4 text-xs leading-relaxed text-red-900">
+              You are about to permanently delete{" "}
+              <span className="font-semibold">
+                {deletingMember.fullName || deletingMember.username}
+              </span>{" "}
+              (<span className="font-mono">@{deletingMember.username}</span>,{" "}
+              {getRoleLabel(deletingMember.role)}). All active sessions and refresh tokens for this
+              account will be revoked immediately. This action cannot be undone.
+            </div>
+
+            <div className="flex justify-end gap-3 border-t border-[#EAE8E2] pt-4">
+              <button
+                type="button"
+                disabled={deleteSaving}
+                onClick={() => setDeletingMember(null)}
+                className="border border-[#D8D6D0] bg-white px-4 py-2.5 font-mono text-[10px] uppercase tracking-wider text-[#55534F] disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleteSaving}
+                onClick={confirmDeleteMember}
+                className="inline-flex items-center gap-2 bg-red-600 px-5 py-2.5 font-mono text-[10px] uppercase tracking-widest text-white hover:bg-red-700 disabled:opacity-60"
+              >
+                {deleteSaving ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                {deleteSaving ? "Deleting..." : "Delete Permanently"}
+              </button>
+            </div>
+          </div>
         </ModalFrame>
       )}
     </div>

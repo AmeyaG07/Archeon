@@ -10,7 +10,9 @@ import {
   CheckCircle2,
   Clock,
   DollarSign,
+  Download,
   FileText,
+  FileSpreadsheet,
   ImageIcon,
   Plus,
   RefreshCw,
@@ -22,6 +24,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { downloadApiFile } from "@/lib/download";
 import { emitToast } from "@/providers/ToastProvider";
 import { PortalDashboardSkeleton } from "@/components/portal/shared/PortalSkeleton";
 import { DualImageUpload } from "@/components/ui/DualImageUpload";
@@ -124,6 +127,7 @@ export default function AdminProjectDetailPage() {
   const [editingVendorId, setEditingVendorId] = useState<string | null>(null);
   const [isEditProjectModalOpen, setIsEditProjectModalOpen] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
 
   // Phases & Milestones form states
   const [showPhaseForm, setShowPhaseForm] = useState(false);
@@ -211,6 +215,26 @@ export default function AdminProjectDetailPage() {
   // One-click log today's date
   const handleLogToday = async () => {
     await submitSiteVisitDate(getLocalTodayIso());
+  };
+
+  // Export all project bills as .xlsx workbook
+  const handleExportProjectBillsExcel = async () => {
+    if (!projectId || exportingExcel) return;
+    setExportingExcel(true);
+    try {
+      const safeRef = (project?.projectReference || project?.name || "Project")
+        .replace(/[^a-zA-Z0-9_-]+/g, "_");
+      const filename = await downloadApiFile(
+        `/api/billing/project/${projectId}/bills/export`,
+        `${safeRef}_Bills.xlsx`
+      );
+      emitToast(`Generated Excel workbook: ${filename}`, "success");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to generate project bills Excel.";
+      emitToast(msg, "error");
+    } finally {
+      setExportingExcel(false);
+    }
   };
 
   // Delete project
@@ -416,6 +440,15 @@ export default function AdminProjectDetailPage() {
           <span className="font-mono text-xs text-[#777777]">
             Ref: {project?.projectReference || project?.id?.substring(0, 8)}
           </span>
+          <button
+            type="button"
+            disabled={actionLoading || exportingExcel}
+            onClick={() => void handleExportProjectBillsExcel()}
+            className="inline-flex items-center gap-1.5 rounded-sm border border-[#A58A64]/70 bg-[#FAF6EC] px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-[#7D5E29] hover:bg-[#A58A64] hover:text-white disabled:opacity-50 transition-colors cursor-pointer"
+          >
+            <FileSpreadsheet size={12} />
+            {exportingExcel ? "Generating Excel..." : "Export Bills (.xlsx)"}
+          </button>
           <button
             type="button"
             disabled={actionLoading}
@@ -729,10 +762,19 @@ export default function AdminProjectDetailPage() {
           <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-[#B68A4A]">
             <Users size={14} /> Bills
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <span className="font-mono text-xs text-[#777777]">
               {project?.assignedVendors?.length ?? expenseSummary?.vendors?.length ?? 0} Vendors Assigned
             </span>
+            <button
+              type="button"
+              disabled={actionLoading || exportingExcel}
+              onClick={() => void handleExportProjectBillsExcel()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#A58A64]/70 bg-[#FAF6EC] text-[#7D5E29] hover:bg-[#A58A64] hover:text-white font-mono text-[10px] uppercase tracking-wider rounded-sm disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              <Download size={12} />
+              {exportingExcel ? "Exporting..." : "Generate Excel (.xlsx)"}
+            </button>
             <button
               onClick={() => {
                 setEditingVendorId(null);

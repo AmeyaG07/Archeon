@@ -16,6 +16,7 @@ import {
   CalendarDays,
   Building2,
   Download,
+  FileSpreadsheet,
   BarChart3,
   ShieldCheck,
 } from "lucide-react";
@@ -92,6 +93,7 @@ interface AdminFinanceOverviewProps {
   onOpenTransaction?: (transactionId: string) => void;
 
   onExportReport?: () => void;
+  exporting?: boolean;
 }
 
 type TransactionFilter = "All" | "Receivable" | "Payable";
@@ -155,6 +157,7 @@ export function AdminFinanceOverview({
   onOpenCashSettlements,
   onOpenTransaction,
   onExportReport,
+  exporting = false,
 }: AdminFinanceOverviewProps) {
   const [transactionFilter, setTransactionFilter] =
     useState<TransactionFilter>("All");
@@ -244,11 +247,11 @@ export function AdminFinanceOverview({
             <button
               type="button"
               onClick={onExportReport}
-              disabled={!data || loading || invalidData}
+              disabled={!data || loading || invalidData || exporting}
               className="inline-flex items-center gap-2 bg-[#171717] px-5 py-3 font-mono text-[10px] uppercase tracking-widest text-white hover:bg-[#A58A64] disabled:opacity-40 cursor-pointer transition-colors"
             >
-              <Download size={14} />
-              Export CSV Statement
+              <FileSpreadsheet size={14} />
+              {exporting ? "Generating Excel..." : "Export Excel Statement (.xlsx)"}
             </button>
           )}
         </div>
@@ -281,7 +284,7 @@ export function AdminFinanceOverview({
               3. Management Cash-Flow &amp; Export
             </p>
             <p className="mt-1.5 text-xs leading-relaxed text-[#77736C]">
-              Compares monthly project billing vs payouts and exports studio-level CSV statements. (Personal Architect receipts &amp; CA Excel live under Architect Revenue.)
+              Compares monthly project billing vs payouts and exports structured 4-sheet Excel (.xlsx) reconciliation statements. (Personal Architect receipts live under Architect Revenue.)
             </p>
           </div>
         </div>

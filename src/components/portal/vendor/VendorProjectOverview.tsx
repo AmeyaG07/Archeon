@@ -16,6 +16,8 @@ import {
   Receipt,
   ShieldCheck,
   X,
+  MessageSquare,
+  ExternalLink,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { BillPhotoModal, type BillPhotoTarget } from "@/components/portal/admin/BillPhotoModal";
@@ -111,6 +113,12 @@ export function VendorProjectOverview({
   const [billPhotoUrl, setBillPhotoUrl] = useState("");
   const [submittingBill, setSubmittingBill] = useState(false);
   const [billError, setBillError] = useState<string | null>(null);
+  const [adminAlert, setAdminAlert] = useState<{
+    projectName: string;
+    whatsappLink: string;
+    adminPhone?: string;
+    message?: string;
+  } | null>(null);
   const { t } = useVendorLanguage();
 
   const handleOpenAddBill = (project: VendorProjectRecord) => {
@@ -142,12 +150,21 @@ export function VendorProjectOverview({
         const errBody = await res.json().catch(() => null);
         throw new Error(errBody?.error || errBody?.message || "Failed to submit bill.");
       }
+      const created = await res.json().catch(() => null);
 
       const targetProj = billTargetProject;
       setBillTargetProject(null);
       setBillAmount("");
       setBillPhotoUrl("");
-      emitToast(`Bill submitted for ${targetProj.projectName}.`, "success");
+      if (created?.adminWhatsappLink) {
+        setAdminAlert({
+          projectName: targetProj.projectName,
+          whatsappLink: created.adminWhatsappLink,
+          adminPhone: created.adminWhatsappPhone,
+          message: created.adminWhatsappMessage,
+        });
+      }
+      emitToast(`Bill submitted for ${targetProj.projectName}. Architect alert prepared.`, "success");
       setExpandedId(targetProj.id);
       await loadProjectDetails(targetProj);
     } catch (err: unknown) {
@@ -361,6 +378,42 @@ export function VendorProjectOverview({
               {t("projectAssignments")}
             </h2>
           </div>
+
+          {adminAlert && (
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border border-[#25D366]/50 bg-[#E8F8EE] p-4 text-xs text-[#128C7E]">
+              <div className="flex items-start gap-2.5">
+                <MessageSquare size={16} className="mt-0.5 shrink-0" />
+                <div>
+                  <p className="font-semibold text-[#0D6E63]">
+                    Bill submitted for {adminAlert.projectName} — WhatsApp notification sent to Admin (Architect).
+                  </p>
+                  {adminAlert.adminPhone && (
+                    <p className="mt-0.5 font-mono text-[11px]">
+                      Architect WhatsApp: {adminAlert.adminPhone}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <a
+                  href={adminAlert.whatsappLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xs bg-[#25D366] px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-white hover:bg-[#128C7E] transition-colors"
+                >
+                  <ExternalLink size={12} />
+                  Open WhatsApp
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setAdminAlert(null)}
+                  className="px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-[#128C7E] underline cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
 
           {projects.length === 0 ? (
             <EmptyState message={t("noAssignedProjects")} />

@@ -9,6 +9,7 @@ import {
 } from "@/components/portal/admin/AdminVendorManagement";
 import { AdminCreateVendorModal } from "@/components/portal/admin/AdminCreateVendorModal";
 import { AdminEditVendorModal } from "@/components/portal/admin/AdminEditVendorModal";
+import { AdminCreateBillModal } from "@/components/portal/admin/AdminCreateBillModal";
 import { AdminVendorPaymentSettingsModal } from "@/components/portal/admin/AdminVendorPaymentSettingsModal";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/providers/AuthProvider";
@@ -21,6 +22,8 @@ export default function AdminVendorsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isAddBillModalOpen, setIsAddBillModalOpen] = useState(false);
+  const [selectedBillVendor, setSelectedBillVendor] = useState<AdminVendorRecord | null>(null);
   const [editingVendor, setEditingVendor] = useState<AdminVendorRecord | null>(null);
   const [paymentSettingsVendor, setPaymentSettingsVendor] = useState<AdminVendorRecord | null>(null);
 
@@ -118,11 +121,12 @@ export default function AdminVendorsPage() {
               : v.status === "SUSPENDED"
               ? "Suspended"
               : "Inactive") as AdminVendorStatus,
-            portalAccess: (v.invitationStatus === "ACCEPTED" || v.hasPortalAccess
+            portalAccess: (v.portalAccess === "ACTIVE" || v.invitationStatus === "ACCEPTED" || v.hasPortalAccess
               ? "Active"
-              : v.invitationStatus === "SENT"
+              : v.portalAccess === "INVITATION_PENDING" || v.invitationStatus === "SENT"
               ? "Invitation Pending"
               : "Not Invited") as any,
+            portalUsername: v.portalUsername || undefined,
             linkedProjects: (bInfo.linkedProjects || v.linkedProjects || []).map((p: any) => ({
               id: p.id || "",
               reference: p.reference || p.projectReference || "",
@@ -304,15 +308,41 @@ export default function AdminVendorsPage() {
         onOpenProject={(projId) => router.push(`/admin/projects?id=${projId}`)}
         onOpenInvoices={() => router.push("/admin/invoices")}
         onAddVendor={() => setIsCreateModalOpen(true)}
+        onAddBill={(vendor) => {
+          setSelectedBillVendor(vendor || null);
+          setIsAddBillModalOpen(true);
+        }}
         onEditVendor={(vendor) => setEditingVendor(vendor)}
         onManagePaymentSettings={(vendor) => setPaymentSettingsVendor(vendor)}
         onDeleteVendor={handleDeleteVendor}
       />
 
+      <AdminCreateBillModal
+        isOpen={isAddBillModalOpen}
+        onClose={() => {
+          setIsAddBillModalOpen(false);
+          setSelectedBillVendor(null);
+        }}
+        onBillCreated={loadVendors}
+        defaultVendorId={selectedBillVendor?.id}
+        defaultBillMode="VENDOR"
+      />
+
       <AdminCreateVendorModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
-        onVendorCreated={loadVendors}
+        onVendorCreated={(created) => {
+          if (created?.defaultUsername && created?.defaultPassword) {
+            setActionFeedback({
+              type: "success",
+              message: `Vendor "${created.businessName || "New Vendor"}" added with default login — Username: ${created.defaultUsername} | Password: ${created.defaultPassword}`,
+              recipientEmail: created.email,
+              recipientPhone: created.phone,
+              recipientName: created.businessName,
+            });
+          }
+          void loadVendors();
+        }}
       />
 
       <AdminEditVendorModal

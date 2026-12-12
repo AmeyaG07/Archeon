@@ -23,7 +23,7 @@ export function ProjectsSection({
   return (
     <section
       id="projects"
-      className="relative overflow-hidden bg-white pt-12 pb-14 sm:pt-16 sm:pb-20"
+      className="relative overflow-hidden bg-white pt-10 pb-12 sm:pt-12 sm:pb-16 scroll-mt-20"
     >
       {/* Thematic Background: Architectural Elevation Datums, Dimension Strings & Gallery Aperture */}
       <div className="pointer-events-none absolute inset-0 -z-0 overflow-hidden select-none">
@@ -95,16 +95,16 @@ export function ProjectsSection({
       <div className="editorial-container relative z-10">
 
         {/* Section Header */}
-        <div className="mb-10 flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
+        <div className="mb-6 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <div>
               <RevealText>
-                <h2 className="font-serif text-5xl font-light leading-[0.95] tracking-tight text-[#111111] sm:text-7xl">
+                <h2 className="font-serif text-4xl font-light leading-[0.95] tracking-tight text-[#111111] sm:text-6xl">
                   Spaces that tell
                 </h2>
               </RevealText>
               <RevealText delay={0.12}>
-                <h2 className="font-serif text-5xl font-light leading-[0.95] tracking-tight text-[#111111] sm:text-7xl">
+                <h2 className="font-serif text-4xl font-light leading-[0.95] tracking-tight text-[#111111] sm:text-6xl">
                   <span className="italic">their own story.</span>
                 </h2>
               </RevealText>
@@ -112,7 +112,7 @@ export function ProjectsSection({
           </div>
 
           <RevealText delay={0.2}>
-            <p className="max-w-sm text-sm leading-8 text-[#777777]">
+            <p className="max-w-sm text-sm leading-7 text-[#777777]">
               A selection of architectural, interior and landscape
               projects shaped by context, material and the experience
               of inhabiting space.
@@ -120,12 +120,12 @@ export function ProjectsSection({
           </RevealText>
         </div>
 
-        <HairlineRule color="bg-[#D8D6D0]" className="mb-12" />
+        <HairlineRule color="bg-[#D8D6D0]" className="mb-8" />
 
         {/* Project Cards with Stagger */}
         <StaggerGrid
           staggerDelay={0.12}
-          className="grid gap-x-8 gap-y-16 md:grid-cols-2"
+          className="grid gap-x-8 gap-y-12 md:grid-cols-2"
         >
           {projects.map((project, index) => (
             <StaggerItem
@@ -143,19 +143,25 @@ export function ProjectsSection({
                 {/* Project Information */}
                 <div
                   onClick={() => onSelectProject(project)}
-                  className="mt-6 flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between cursor-pointer"
+                  className={`${
+                    index === 0 ? "mt-3 gap-2.5" : "mt-5 gap-4"
+                  } flex flex-col sm:flex-row sm:items-start sm:justify-between cursor-pointer`}
                 >
                   <div>
-                    <h3 className="font-serif text-3xl font-normal text-[#111111] transition-colors group-hover:text-[#9C7138] sm:text-4xl">
+                    <h3 className="font-serif text-2xl sm:text-3xl font-normal text-[#111111] transition-colors group-hover:text-[#9C7138]">
                       {project.title}
                     </h3>
 
-                    <p className="mt-3 max-w-xl text-sm leading-7 text-[#777777]">
+                    <p
+                      className={`${
+                        index === 0 ? "mt-1 leading-5" : "mt-2.5 leading-7"
+                      } max-w-2xl text-sm text-[#777777]`}
+                    >
                       {project.heroSummary}
                     </p>
                   </div>
 
-                  <div className="shrink-0 space-y-2 sm:text-right">
+                  <div className="shrink-0 space-y-1 sm:text-right">
                     <p className="flex items-center gap-2 text-xs text-[#777777] sm:justify-end">
                       <MapPin size={13} />
                       {project.location}
@@ -167,8 +173,8 @@ export function ProjectsSection({
                   </div>
                 </div>
 
-                <div className="mt-5 flex flex-wrap items-center gap-3">
-                  <span className="border border-[#D8D6D0] px-3 py-1.5 font-mono text-[9px] uppercase tracking-wider text-[#777777]">
+                <div className={`${index === 0 ? "mt-2.5" : "mt-4"} flex flex-wrap items-center gap-3`}>
+                  <span className="border border-[#D8D6D0] px-3 py-1 font-mono text-[9px] uppercase tracking-wider text-[#777777]">
                     {project.status}
                   </span>
 

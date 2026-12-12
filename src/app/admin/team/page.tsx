@@ -150,6 +150,16 @@ export default function AdminTeamPage() {
     }
   };
 
+  const handleDeleteMember = async (id: number) => {
+    const res = await apiFetch(`/api/users/${id}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) {
+      throw new Error(await parseError(res, "Failed to delete team profile"));
+    }
+    await loadData();
+  };
+
   return (
     <AdminTeamManagement
       myProfile={myProfile}
@@ -159,6 +169,7 @@ export default function AdminTeamPage() {
       onCreateMember={handleCreateMember}
       onUpdateMember={handleUpdateMember}
       onToggleStatus={handleToggleStatus}
+      onDeleteMember={handleDeleteMember}
       onUpdateMyProfile={handleUpdateMyProfile}
       onChangeMyPassword={handleChangeMyPassword}
     />
