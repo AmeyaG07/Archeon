@@ -122,14 +122,26 @@ export function ArchitecturalRevealHero({
       }
     };
 
-    const handleCanPlayThrough = () => tryStartPlayback(true);
+    const handleCanPlayThrough = () => {
+      setVideoReady(true);
+      tryStartPlayback(true);
+    };
     const handleProgress = () => tryStartPlayback();
-    const handleEnded = () => tryStartPlayback(true);
+    const handleEnded = () => {
+      video.currentTime = 0;
+      tryStartPlayback(true);
+    };
+    const handleStalled = () => {
+      if (isVisible && !document.hidden && video.readyState >= 3) {
+        tryStartPlayback(true);
+      }
+    };
 
     video.addEventListener("canplay", handleCanPlay);
     video.addEventListener("canplaythrough", handleCanPlayThrough);
     video.addEventListener("progress", handleProgress);
     video.addEventListener("ended", handleEnded);
+    video.addEventListener("stalled", handleStalled);
     window.addEventListener("archeon:preloader-exit", handlePreloaderExit);
     document.addEventListener("visibilitychange", handleVisibility);
 
@@ -141,6 +153,7 @@ export function ArchitecturalRevealHero({
       video.removeEventListener("canplaythrough", handleCanPlayThrough);
       video.removeEventListener("progress", handleProgress);
       video.removeEventListener("ended", handleEnded);
+      video.removeEventListener("stalled", handleStalled);
       window.removeEventListener("archeon:preloader-exit", handlePreloaderExit);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
@@ -204,13 +217,13 @@ export function ArchitecturalRevealHero({
         >
           {videoTier === "mobile" ? (
             <>
-              <source src="/archeon_cinematic_homepage_mobile.webm" type="video/webm" />
               <source src="/archeon_cinematic_homepage_mobile.mp4" type="video/mp4" />
+              <source src="/archeon_cinematic_homepage_mobile.webm" type="video/webm" />
             </>
           ) : videoTier === "desktop" ? (
             <>
-              <source src="/archeon_cinematic_homepage.webm" type="video/webm" />
               <source src="/archeon_cinematic_homepage.mp4" type="video/mp4" />
+              <source src="/archeon_cinematic_homepage.webm" type="video/webm" />
             </>
           ) : null}
         </video>
@@ -222,10 +235,10 @@ export function ArchitecturalRevealHero({
             background: `
               radial-gradient(
                 circle at 100% 100%,
-                rgba(10, 10, 10, 0.92) 0%,
-                rgba(10, 10, 10, 0.65) 60px,
-                rgba(10, 10, 10, 0.2) 110px,
-                transparent 150px
+                rgba(6, 6, 6, 0.98) 0%,
+                rgba(8, 8, 8, 0.85) 75px,
+                rgba(10, 10, 10, 0.3) 125px,
+                transparent 170px
               ),
               linear-gradient(
                 90deg,
@@ -391,8 +404,8 @@ export function ArchitecturalRevealHero({
           </button> */}
         </div>
 
-        {/* Bottom-Right: ArcheOn Atelier Brand Seal & Logo Badge (Covering bottom-right video watermark) */}
-        <div className="relative z-20 self-start md:self-end flex items-center gap-3 px-4 py-2 rounded-full bg-black/92 border border-[#B68A4A]/45 shadow-[0_12px_32px_rgba(0,0,0,0.85)]">
+        {/* Bottom-Right: ArcheOn Atelier Brand Seal & Logo Badge */}
+        <div className="relative z-20 self-start md:self-end flex items-center gap-3 px-4 py-2 rounded-full bg-[#060606] border border-[#B68A4A]/45 shadow-[0_12px_32px_rgba(0,0,0,0.9)]">
           <div className="relative w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center">
             <Image
               src="/brand-assets/logo-transparent.png"
